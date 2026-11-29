@@ -79,6 +79,15 @@ export const DEEPENED_LESSONS = new Set<string>([
   "hashing/collisions",
   "hashing/maps-and-sets",
   "hashing/frequency-patterns",
+  // slice 3
+  "linked-lists/basics",
+  "linked-lists/operations",
+  "linked-lists/cycle-detection",
+  "linked-lists/merge-lists",
+  "stacks-and-queues/stack",
+  "stacks-and-queues/queue",
+  "stacks-and-queues/monotonic-stack",
+  "stacks-and-queues/lru-cache",
 ]);
 
 const PROSE_KINDS = new Set<DsaLessonSection["kind"]>([

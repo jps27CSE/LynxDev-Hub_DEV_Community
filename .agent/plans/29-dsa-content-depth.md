@@ -9,8 +9,10 @@ that teach the mechanism, the invariant, the cost derivation and the failure
 modes — and give every lesson 2–3 free sources that are specific to it and
 return 200.
 
-**Status:** Approved 2026-11-26. Slice 0 committed (`1840160`). **Slice 1
-implemented** (9 lessons). Uncommitted pending manual test. Slices 2–7 pending.
+**Status:** Approved 2026-11-26. Slice 0 committed (`1840160`), slice 1
+committed (`7b5f44f`), slice 2 committed (`b11c6d7`). **Slice 3 implemented**
+(8 lessons, 28 of 59 deepened). Uncommitted pending manual test. Slices 4–7
+pending.
 
 **Builds on:** `.agent/plans/26-dsa-module.md` (routes, schema, engine, visual
 player). This plan changes content, one content-rule gate, and the word-count
@@ -813,4 +815,116 @@ Tech Interview Handbook hash-table chapter.
    bound, and set algebra — so they were left long rather than trimmed into
    assertions.
 5. **No gate change and no videos.** Slice 2 only adds eight ledger keys; the
+   floor, rules and warning shape are slice 0's.
+
+#### 9.12 Lessons
+
+| Lesson           | Words before | Words after | Sources | Sections | Before bytes | After bytes |
+| ---------------- | -----------: | ----------: | ------: | -------: | -----------: | ----------: |
+| `basics`         |           58 |         878 |       2 |        8 |       56,638 |      67,803 |
+| `operations`     |           42 |         873 |       2 |        8 |       50,818 |      70,358 |
+| `cycle-detection`|           55 |         903 |       2 |        8 |       50,884 |      68,752 |
+| `merge-lists`    |           46 |         905 |       2 |        8 |       51,289 |      70,613 |
+| `stack`          |           42 |       1,046 |       2 |        9 |       56,612 |      77,909 |
+| `queue`          |           43 |       1,107 |       2 |        9 |       57,044 |      78,494 |
+| `monotonic-stack`|           62 |       1,216 |       2 |        8 |       50,775 |      73,353 |
+| `lru-cache`      |           67 |       1,125 |       2 |        8 |       50,884 |      72,037 |
+
+**415 → 8,053 prose words** across the eight lessons (average 1,007). Every
+lesson has five explanatory sections, a worked trace, a 4-point recap and two
+sources:
+
+- `basics` prices the array/list trade in four dimensions — random access,
+  splicing, cache locality and per-node memory — and names aliasing: two heads
+  can share a tail, so a helper that "just reverses" a list mutates what the
+  caller still holds.
+- `operations` states the reverse invariant (reversed prefix, untouched
+  suffix), traces the four assignments on `1 → 2 → 3`, and explains why
+  swapping values instead of rewiring pointers breaks node identity even
+  though it has the same asymptotic cost.
+- `cycle-detection` traces Floyd to a meeting at node 5, proves the gap closes
+  by one modulo `L`, derives `a = kL − b` for the entry node, and adds Brent's
+  variant for the constant factor.
+- `merge-lists` traces the dummy-head merge on `1 → 3 → 5` and `2 → 4 → 6`,
+  bounds comparisons at `n + m − 1`, shows why the remainder attaches in
+  `O(1)`, and names the missing `slow.next = null` cut that makes merge sort
+  recurse forever.
+- `stack` motivates the min stack with a pop that invalidates a single `min`
+  variable, traces `[3, 1, 2]` through both stacks, and shows why duplicates
+  require pushing on `<=`.
+- `queue` prices `shift()` at ~5 × 10<sup>11</sup> moves for a million
+  dequeues, traces a capacity-3 ring buffer through a wrap, and derives the
+  two-stack queue's `3n` bound and its `O(n)` worst-case single dequeue.
+- `monotonic-stack` traces the temperature problem to
+  `[1, 1, 4, 2, 1, 1, 0, 0]`, accounts for the nested loop by "pushed once,
+  popped once", and traces the histogram variant to an area of 10 with the
+  `i − below − 1` width.
+- `lru-cache` traces the capacity-2 eviction sequence, explains why the map
+  stores `key → node` rather than `key → value`, and pins the `Map` trap:
+  `set` on an existing key does not move it, so skipping delete-then-set
+  silently implements FIFO.
+
+Sources: **16 refs, 11 distinct URLs**, all `curl` 200 on 2026-11-29 — Open
+Data Structures ch. 2 and ch. 3, Princeton 1.3, VisuAlgo linked list, Tech
+Interview Handbook linked list, CP-Algorithms tortoise-and-hare and
+stack/queue modification, GFG merge-two-sorted-lists, monotonic stack and LRU
+cache, and Wikipedia's cache replacement policies.
+
+#### 9.13 Verification
+
+- `npx tsc --noEmit`: clean.
+- `npm test`: **754 pass, 0 fail**. The judge now executes **222 authored
+  cases** across the whole module, of which **52 are in this slice** (9 → 52:
+  25 linked-list, 27 stacks-and-queues). No new test file was needed because
+  `tests/dsa-judge.test.ts` iterates every content code section; the new
+  fixtures are covered by construction.
+- `npm run build`: compiled; all eight lesson routes prerender.
+- `npm run check:dsa`: all checks passed for 18 modules, **10 warnings**
+  (12 → 10), `depth: 28 of 59 lessons deepened (floor 650, target 900)`.
+- `npm run format:check`: green after `prettier --write` on
+  `stacks-and-queues.ts`.
+- **Mutation:** `DEPTH_FLOOR` 650 → 1250 produced **31 `lesson-depth`
+  findings across 7 failing tests**, naming all eight slice-3 lessons (plus
+  three fixture lessons used by the rule tests); `content-rules.ts` was
+  restored byte-identically (sha256 `9aaf41ca…610d59`).
+- **Rendered pages** (dark media emulated, headless Chrome):
+  - `queue` at 375 / 1280 / 1600 px: `scrollWidth === innerWidth`, zero
+    horizontal overflow; 9 TOC entries, every anchor resolves; both sources
+    render; 6 min read.
+  - `monotonic-stack` at 375 px: 8 entries, no broken anchors, no overflow —
+    the `<sup>` arithmetic and long traces wrap correctly.
+  - `linked-lists/basics` at 375 px: 8 entries, no broken anchors, no
+    overflow.
+  - Light mode remains unreadable app-wide for the known `next-themes`
+    reason; the check emulates dark, which is the supported surface.
+- **Page bytes:** measured by stashing the three changed files, building
+  HEAD's content, then restoring and rebuilding. The rebuild reproduced seven
+  of the eight after-byte counts exactly; `cycle-detection` then grew a
+  further 254 bytes when a final review corrected the Brent's-algorithm
+  paragraph (883 → 903 words). Growth is **+11.2–22.6 KB** per lesson.
+
+#### 9.14 Deviations and observations
+
+1. **`lru-cache` uses Wikipedia instead of LeetCode 146.** Plan §4.3 listed
+   LeetCode as browser-only, and it still returns 403 to `curl`. Rather than
+   ship an unverifiable second source, the lesson cites GFG's implementation
+   walkthrough plus Wikipedia's cache-replacement survey, which is also the
+   source for the scan-resistance and LRU-versus-LFU discussion. Both return
+   200.
+2. **`monotonic-stack` (1,216) and `lru-cache` (1,125) exceed the 900
+   target.** The extra words are the amortised accounting plus the histogram
+   width derivation, and the `Map` ordering trap plus scan resistance. Each
+   was kept rather than trimmed into an assertion the learner cannot check.
+3. **The linked-list lessons were 708–817 words after the first draft** —
+   above the floor, below target. They gained the aliasing paragraph, the
+   reverse-in-groups note, Brent's algorithm, the `n + m − 1` comparison
+   bound, the merge-sort cut and the stability example. No paragraph was
+   added merely to raise the count.
+4. **Backticks inside a code template literal are a build error.** Two
+   comments in `linked-lists.ts` said ``after `node` ``; the backticks closed
+   the surrounding template string and esbuild failed with
+   `Expected "}" but found "node"` while `tsc` was not reached. Code sections
+   are template literals, so comments inside them must not use backticks.
+   Worth remembering for every remaining slice.
+5. **No gate change and no videos.** Slice 3 only adds eight ledger keys; the
    floor, rules and warning shape are slice 0's.
