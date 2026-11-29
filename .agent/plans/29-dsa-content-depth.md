@@ -10,9 +10,9 @@ modes — and give every lesson 2–3 free sources that are specific to it and
 return 200.
 
 **Status:** Approved 2026-11-26. Slice 0 committed (`1840160`), slice 1
-committed (`7b5f44f`), slice 2 committed (`b11c6d7`). **Slice 3 implemented**
-(8 lessons, 28 of 59 deepened). Uncommitted pending manual test. Slices 4–7
-pending.
+committed (`7b5f44f`), slice 2 committed (`b11c6d7`), slice 3 committed
+(`4283955`). **Slice 4 implemented** (9 lessons, 37 of 59 deepened).
+Uncommitted pending manual test. Slices 5–7 pending.
 
 **Builds on:** `.agent/plans/26-dsa-module.md` (routes, schema, engine, visual
 player). This plan changes content, one content-rule gate, and the word-count
@@ -928,3 +928,111 @@ cache, and Wikipedia's cache replacement policies.
    Worth remembering for every remaining slice.
 5. **No gate change and no videos.** Slice 3 only adds eight ledger keys; the
    floor, rules and warning shape are slice 0's.
+
+#### 9.15 Lessons
+
+| Lesson                | Words before | Words after | Sources | Sections | Before bytes | After bytes |
+| --------------------- | -----------: | ----------: | ------: | -------: | -----------: | ----------: |
+| `representation`      |           59 |       1,089 |       2 |        8 |       49,967 |      69,434 |
+| `traversals`          |           60 |       1,002 |       2 |        9 |       58,651 |      78,893 |
+| `height-and-diameter` |           65 |       1,000 |       2 |        8 |       51,396 |      69,978 |
+| `bst-property`        |           56 |       1,064 |       2 |        8 |       49,886 |      70,788 |
+| `operations`          |           50 |         969 |       2 |        8 |       50,145 |      71,129 |
+| `bst-problems`        |           36 |       1,009 |       2 |        8 |       49,541 |      70,881 |
+| `heap-basics`         |           50 |       1,169 |       2 |        8 |       50,203 |      71,150 |
+| `heap-operations`     |           53 |       1,157 |       2 |        8 |       49,994 |      71,027 |
+| `top-k`               |           60 |       1,215 |       2 |        8 |       49,755 |      73,573 |
+
+**489 → 9,674 prose words** across the nine lessons (average 1,075). Every
+lesson has five explanatory sections, a worked trace, a 4-point recap and two
+sources:
+
+- `representation` separates the recursive definition from the storage
+  choice, traces depth versus height on `4(2(1, 3), 6(5, 7))`, and derives
+  `⌈log₂(n + 1)⌉ − 1` as the minimum height. The array encoding is traced
+  index by index, and the `2^1,000,000` slot blow-up for a skewed tree is
+  stated as the reason pointers exist.
+- `traversals` derives each order from "when is the parent handled", traces
+  all three on the seven-node tree, proves in-order sorts a BST by induction,
+  and prices Morris (`O(1)` space, mutates the tree) against the recursive and
+  explicit-stack forms. Reconstruction is used as the comprehension check:
+  pre+in is unique, pre+post is not.
+- `height-and-diameter` derives the one-pass invariant (`lh + rh` at every
+  node, return `1 + max`), traces it on `1(2(4, 5), 3)` to a diameter of 3, and
+  measures the naive version at `O(n²)` on a skewed tree. The four failure
+  modes are named: stale `best`, convention mismatch, stack depth, single-node
+  diameter.
+- `bst-property` opens with the `10(5(null, 12), 15)` counterexample that
+  defeats a child-only check, traces range propagation through
+  `8(3(1, 6), 10(null, 14))`, and proves the range and in-order validators
+  equivalent in both directions. The sentinel-collision bug is pinned by a
+  `2147483647` fixture.
+- `operations` traces search and insert on
+  `8(3(1, 6(4, 7)), 10(null, 14))`, then delete through all three shapes,
+  including the root. The successor proof is derived: the minimum of a subtree
+  has no left child, so the second deletion is always the easy case.
+- `bst-problems` prices kth smallest at `O(h + k)` by stopping after `k`
+  pops, traces `k = 3` to the value 3 in five visits, proves BST LCA by the
+  first split, and derives range pruning `O(h + m)`. The hash-map comparison
+  states the trade explicitly.
+- `heap-basics` distinguishes the heap invariant from a BST ordering, traces
+  sift-up inserting 0 into a seven-element heap, and derives the height
+  `⌊log₂ n⌋` from completeness. The limitation list — no search, no ordered
+  iteration, no cheap second smallest — is stated as the price.
+- `heap-operations` traces sift-down and build-heap on `[4, 10, 3, 5, 1]`,
+  then derives `O(n)` by summing `h/2^h` over the height distribution. Heap
+  sort's `O(1)` space is weighed against its instability and cache behaviour,
+  with introsort named as the practical compromise.
+- `top-k` traces the bounded min-heap on `[3, 2, 1, 5, 6, 4]` with `k = 2`,
+  explains why the heap is inverted, prices `O(n log k)` against sorting and
+  quickselect, and traces the two-heap median through `[5, 15, 1, 3]` to 4.
+
+Sources: **18 refs, 9 distinct URLs**, all `curl` 200 on 2026-11-29 — Open
+Data Structures ch. 6 and ch. 10, Princeton 3.2 and 2.4, VisuAlgo BST and
+heap, and three GeeksforGeeks pages (diameter, kth largest in a BST, k most
+frequent).
+
+#### 9.16 Verification
+
+- `npx tsc --noEmit`: clean.
+- `npm test`: **754 pass, 0 fail**. Judge cases **222 → 289**; these three
+  modules hold **79 authored cases** (25 / 26 / 28).
+- `npm run build`: compiled; all nine lesson routes prerender.
+- `npm run check:dsa`: all checks passed, **7 warnings** (10 → 7),
+  `depth: 37 of 59 lessons deepened`.
+- `npm run format:check`: green after `prettier --write` on the three modules.
+- **Mutation:** `DEPTH_FLOOR` 650 → 1250 produced **40 `lesson-depth` findings
+  across 7 failing tests**, naming all nine slice-4 lessons; `content-rules.ts`
+  restored byte-identically (sha256 `62b8a8f9…fee928`).
+- **Rendered pages** (dark media emulated, headless Chrome):
+  - `top-k` at 375 / 1600 px: `scrollWidth === innerWidth`; 8 TOC entries, all
+    anchors resolve; 2 sources; 1,096 rendered prose words across 5 blocks.
+  - `traversals` at 375 / 1600: 9 entries, no broken anchors, 919 words.
+  - `heap-operations` and `bst-problems` at 375: 8 entries each, no overflow.
+- **Page bytes:** measured by stashing the four changed files, building HEAD's
+  content, restoring and rebuilding. Growth is **+18.6–23.8 KB** per lesson.
+
+#### 9.17 Deviations and observations
+
+1. **Two judge fixtures were unsatisfiable as first written.** `.join(",")`
+   returns a string, and the probe serialises with `JSON.stringify`, so
+   `expected: "1,2,3"` normalises to the bare token `1,2,3` while the actual
+   value arrives as `"1,2,3"`. Returning the array instead (`[1,2,3]`) keeps
+   both sides in one notation. This is the same class as the slice-0 bug the
+   judge was built to fix: `String()` is not a value notation.
+2. **The top-k solution first used `Array.sort` inside a lesson about heaps.**
+   That contradicted the lesson's own `O(log n)` claim, and a negated max-heap
+   plus `pop()` silently extracted the wrong end. Replaced with a comparator
+   `Heap` class used by both `kthLargest` and `MedianFinder`, which is the
+   structure the prose describes.
+3. **`heap-operations` needed a second sift function.** Heap sort needs a
+   max-heap while build-heap is taught as a min-heap, so the solution defines
+   `siftDownMax` alongside `siftDown` rather than negating values. Negation is
+   named in the lesson as the bug that only works for numbers.
+4. **The render harness was measuring one paragraph, not the page.** It
+   counted `document.querySelector(".cp-prose")` and searched `.cp-prose h2`,
+   which reported 127 words and zero headings. Fixed to sum every `.cp-prose`
+   block and to include VisuAlgo in the source-label filter; the corrected
+   numbers are the ones recorded above. The lesson pages were correct
+   throughout — the instrument was not.
+5. **No gate change and no videos.** Slice 4 only adds nine ledger keys.

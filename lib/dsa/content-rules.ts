@@ -88,6 +88,16 @@ export const DEEPENED_LESSONS = new Set<string>([
   "stacks-and-queues/queue",
   "stacks-and-queues/monotonic-stack",
   "stacks-and-queues/lru-cache",
+  // slice 4
+  "binary-trees/representation",
+  "binary-trees/traversals",
+  "binary-trees/height-and-diameter",
+  "binary-search-trees/bst-property",
+  "binary-search-trees/operations",
+  "binary-search-trees/bst-problems",
+  "heaps/heap-basics",
+  "heaps/heap-operations",
+  "heaps/top-k",
 ]);
 
 const PROSE_KINDS = new Set<DsaLessonSection["kind"]>([
