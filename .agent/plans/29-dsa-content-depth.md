@@ -11,8 +11,9 @@ return 200.
 
 **Status:** Approved 2026-11-26. Slice 0 committed (`1840160`), slice 1
 committed (`7b5f44f`), slice 2 committed (`b11c6d7`), slice 3 committed
-(`4283955`). **Slice 4 implemented** (9 lessons, 37 of 59 deepened).
-Uncommitted pending manual test. Slices 5–7 pending.
+(`4283955`), slice 4 committed (`0a5611d`). **Slice 5 implemented** (6
+lessons, 43 of 59 deepened). Uncommitted pending manual test. Slices 6–7
+pending.
 
 **Builds on:** `.agent/plans/26-dsa-module.md` (routes, schema, engine, visual
 player). This plan changes content, one content-rule gate, and the word-count
@@ -1036,3 +1037,76 @@ frequent).
    numbers are the ones recorded above. The lesson pages were correct
    throughout — the instrument was not.
 5. **No gate change and no videos.** Slice 4 only adds nine ledger keys.
+
+#### 9.18 Lessons (slice 5, 6 lessons, 338 → 7,284 words)
+
+| Lesson | Words | Explanatory sections | Sources |
+|--------|------:|---------------------:|--------:|
+| `two-pointers` | 1,279 | 5 | 2 |
+| `sliding-window` | 1,239 | 5 | 2 |
+| `advanced-windows` | 1,301 | 5 | 2 |
+| `recursion-patterns` | 1,143 | 5 | 2 |
+| `subsets-and-permutations` | 1,129 | 5 | 2 |
+| `backtracking` | 1,193 | 5 | 2 |
+
+The two modules were the thinnest in the course after foundations: 206 and
+132 words across three lessons each. Every lesson now follows the shared
+shape — scenario, mechanism with a worked trace, invariant or termination
+argument, derived cost including the output size, failure modes, runnable
+code with widened tests, retrieval prompt, four-point recap. 12 source refs
+across 11 distinct URLs, all verified 200 on 2026-11-30.
+
+#### 9.19 Verification
+
+- `npx tsc --noEmit`: clean.
+- `npm test`: **754 pass, 0 fail**. Judge cases **289 → 344**; these two
+  modules hold **67 authored cases** (36 / 31), up from 12.
+- `npm run build`: exit 0; 84 config→route entries checked, all six lesson
+  routes prerender.
+- `npm run check:dsa`: all checks passed, **5 warnings** (7 → 5, only the
+  four unconverted outlines remain), `depth: 43 of 59 lessons deepened`.
+- `npm run format:check`: green after `prettier --write` on the two modules.
+- **Mutation:** `DEPTH_FLOOR` 650 → 1350 produced **46 `lesson-depth` findings
+  across 7 failing tests**, naming all six slice-5 lessons; `content-rules.ts`
+  restored byte-identically (sha256 `c76e34ee…9b563d`).
+- **Rendered pages** (dark media emulated, headless Chrome): `two-pointers`,
+  `sliding-window`, `advanced-windows`, `backtracking` and
+  `recursion-patterns` at 375 px; `advanced-windows` and `recursion-patterns`
+  also at 1600 px. `scrollWidth === innerWidth` everywhere; 8–9 TOC entries,
+  all anchors resolve; 2 sources; **1,072–1,196 rendered prose words** across
+  5 `.cp-prose` blocks; 6–7 min read.
+- **Page bytes**, measured by stashing the three changed files, building
+  HEAD's content, restoring and rebuilding:
+  `two-pointers` 50,974 → 73,116; `sliding-window` 60,496 → 83,715;
+  `advanced-windows` 51,552 → 77,355; `recursion-patterns` 49,978 → 71,289;
+  `subsets-and-permutations` 49,796 → 73,594; `backtracking` 50,357 → 72,326.
+  Growth **+21.3–25.8 KB** per lesson, all of it prose and code.
+
+#### 9.20 Deviations and observations
+
+1. **The deque trace got the expiry wrong, in the lesson about expiry.**
+   The first draft claimed the front index 1 was outside a size-3 window at
+   `i = 3` (`1 ≤ 0`, false). It is inside; the maximum stays at index 1 and
+   the arriving −3 is not the answer. Fixed before recording. A stale front
+   is exactly the failure the deque exists to prevent, so shipping it as the
+   worked trace would have taught the bug.
+2. **An N-Queens trace used the wrong row in an anti-diagonal key.** Row 2,
+   column 3 was written as `3 − 3 = 0`; the key is `2 − 3 = −1`, which is
+   what actually collides with row 1's `−1`. The conclusion (dead end,
+   backtrack) was right and the arithmetic was not.
+3. **`recursion-patterns` counted tree levels wrong and editorialised
+   mid-trace.** The draft said the include/exclude tree has `2^n` *nodes*
+   (it has `2^n` leaves and `2^(n+1) − 1` calls) and contained a
+   "recorded again? No —" aside. Both rewritten. Counting leaves as calls is
+   the same off-by-one-level error the cost paragraph warns about, and a
+   trace that argues with itself is not a trace.
+4. **One planned source 404'd.** `gfg/longest-substring-without-repeating-characters/`
+   returned 404; the replacement is the `/dsa/` canonical slug, verified 200.
+   Three other GFG URLs return 200 through a redirect to `/dsa/<slug>/`, so
+   the `/dsa/` prefix is the stable form and the legacy paths are redirects.
+5. **Pre-existing, untouched: the module task grades a substring.**
+   `two-pointers-and-sliding-window`'s task passes when the learner's code
+   contains `while (set.has`, regardless of whether the loop is correct or
+   even reachable. It is outside a content-depth slice, but recorded here so
+   the 754 green tests are not read as covering it — the judge tests exercise
+   lesson code, not the task's string check.

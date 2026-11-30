@@ -98,6 +98,13 @@ export const DEEPENED_LESSONS = new Set<string>([
   "heaps/heap-basics",
   "heaps/heap-operations",
   "heaps/top-k",
+  // slice 5
+  "two-pointers-and-sliding-window/two-pointers",
+  "two-pointers-and-sliding-window/sliding-window",
+  "two-pointers-and-sliding-window/advanced-windows",
+  "recursion-and-backtracking/recursion-patterns",
+  "recursion-and-backtracking/subsets-and-permutations",
+  "recursion-and-backtracking/backtracking",
 ]);
 
 const PROSE_KINDS = new Set<DsaLessonSection["kind"]>([
