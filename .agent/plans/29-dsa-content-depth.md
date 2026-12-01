@@ -11,9 +11,9 @@ return 200.
 
 **Status:** Approved 2026-11-26. Slice 0 committed (`1840160`), slice 1
 committed (`7b5f44f`), slice 2 committed (`b11c6d7`), slice 3 committed
-(`4283955`), slice 4 committed (`0a5611d`). **Slice 5 implemented** (6
-lessons, 43 of 59 deepened). Uncommitted pending manual test. Slices 6–7
-pending.
+(`4283955`), slice 4 committed (`0a5611d`). **Slice 5 committed**
+(`427e836`). **Slice 6 implemented** (7 lessons, 50 of 59 deepened).
+Uncommitted pending manual test. Slice 7 pending.
 
 **Builds on:** `.agent/plans/26-dsa-module.md` (routes, schema, engine, visual
 player). This plan changes content, one content-rule gate, and the word-count
@@ -1110,3 +1110,79 @@ across 11 distinct URLs, all verified 200 on 2026-11-30.
    even reachable. It is outside a content-depth slice, but recorded here so
    the 754 green tests are not read as covering it — the judge tests exercise
    lesson code, not the task's string check.
+
+#### 9.21 Lessons (slice 6, 7 lessons, 363 → 10,378 words)
+
+| Lesson | Words | Explanatory sections | Sources |
+|--------|------:|---------------------:|--------:|
+| `greedy-basics` | 1,360 | 5 | 2 |
+| `interval-scheduling` | 1,416 | 6 | 2 |
+| `classic-greedy` | 1,587 | 6 | 2 |
+| `representation` | 1,576 | 6 | 2 |
+| `traversals` | 1,608 | 6 | 2 |
+| `shortest-paths` | 1,266 | 5 | 2 |
+| `mst-and-union-find` | 1,565 | 6 | 3 |
+
+The two modules were the last thin pair outside the three final modules:
+145 words in `greedy` and 218 in `graphs`. Every lesson now has the shared
+shape — scenario, mechanism with a worked trace, invariant or exchange
+proof, derived cost, failure modes, runnable code with widened tests, a
+retrieval prompt and a four-point recap. 15 source refs across 13 distinct
+URLs, all verified 200 on 2026-12-01; GFG links use the canonical
+`/dsa/<slug>/` form because the legacy paths redirect.
+
+#### 9.22 Verification
+
+- `npx tsc --noEmit`: clean.
+- `npm test`: **754 pass, 0 fail**. Judge cases **344 → 401** (+57); these
+  two modules hold **63 authored cases** (34 greedy / 29 graphs), up from 6.
+- `npm run build`: exit 0; 84 config→route entries checked, all seven lesson
+  routes prerender.
+- `npm run check:dsa`: all checks passed, **3 warnings** (5 → 3, only the
+  three unconverted outlines remain), `depth: 50 of 59 lessons deepened`.
+- `npm run format:check`: green after `prettier --write` on the two modules.
+- **Mutation:** `DEPTH_FLOOR` 650 → 1650 produced **53 `lesson-depth`
+  findings across 7 failing tests**, naming all seven slice-6 lessons;
+  `content-rules.ts` restored byte-identically (sha256
+  `13b5bed4…600b2e`).
+- **Rendered pages** (dark media emulated, headless Chrome): all seven
+  lessons at 375 px; `classic-greedy` and `traversals` also at 1600 px.
+  `scrollWidth === innerWidth` everywhere; 8–10 TOC entries, all anchors
+  resolve; 2–3 sources; **1,176–1,530 rendered prose words** across 5–6
+  `.cp-prose` blocks; 6–8 min read.
+- **Page bytes**, measured by stashing the three changed files, building
+  HEAD's content, restoring and rebuilding:
+  `greedy-basics` 49,557 → 73,527; `interval-scheduling` 49,528 → 78,064;
+  `classic-greedy` 45,202 → 78,913; `representation` 51,850 → 85,856;
+  `traversals` 51,000 → 77,924; `shortest-paths` 46,722 → 74,136;
+  `mst-and-union-find` 51,688 → 79,519. Growth **+24.0–34.0 KB** per lesson.
+
+#### 9.23 Deviations and observations
+
+1. **Two representation counts were wrong in the first draft.** The jump
+   trace said the count became 1 at index 2 when it becomes 2 (the first
+   expansion is counted at index 0), and the adjacency-list trace said the
+   graph stored "five integers: three slots plus two entries" when each
+   undirected edge is stored twice — three slots plus four entries, seven
+   integers. Both are exactly the "count the representation, not the thing
+   it represents" errors the lessons warn about, caught by re-deriving every
+   trace before hand-off.
+2. **Kruskal's cut argument was compressed into a false statement.** The
+   first draft called the current edge "the cheapest edge leaving the
+   component among the edges not yet processed", which is not the same as
+   "the cheapest crossing edge" unless the earlier, cheaper edges are
+   accounted for. Rewritten to state that a cheaper crossing edge would have
+   been accepted earlier, so none exists; the cut property then applies
+   directly.
+3. **Word counts overshot the ~900 target by 40–75%.** The seven lessons run
+   1,266–1,608 words (10,378 total against a 6,300-word target). The floor
+   is a floor, not a band, and the rendered pages stay at 74–86 KB with no
+   overflow, so no trimming was forced. The cause is structural: five of
+   the seven carry six explanatory sections (an extra concept beyond the
+   minimum) because the worked trace and the proof did not fit in one
+   section without becoming unreadable.
+4. **`Kruskal is naturally parallel` was removed.** Union-find is a
+   sequential data structure; parallel variants exist but are not what the
+   lesson teaches. Claiming parallelism to contrast with Prim was a
+   rhetorical shortcut that would not survive a follow-up question.
+5. **No gate change and no videos.** Slice 6 only adds seven ledger keys.

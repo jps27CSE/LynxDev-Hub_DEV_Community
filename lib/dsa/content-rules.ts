@@ -105,6 +105,14 @@ export const DEEPENED_LESSONS = new Set<string>([
   "recursion-and-backtracking/recursion-patterns",
   "recursion-and-backtracking/subsets-and-permutations",
   "recursion-and-backtracking/backtracking",
+  // slice 6
+  "greedy/greedy-basics",
+  "greedy/interval-scheduling",
+  "greedy/classic-greedy",
+  "graphs/representation",
+  "graphs/traversals",
+  "graphs/shortest-paths",
+  "graphs/mst-and-union-find",
 ]);
 
 const PROSE_KINDS = new Set<DsaLessonSection["kind"]>([
