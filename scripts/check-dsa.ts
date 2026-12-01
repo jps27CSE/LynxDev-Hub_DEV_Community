@@ -8,12 +8,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { getAllModuleSlugs, getModule } from "../config/dsa/registry";
 import {
-  DEEPENED_LESSONS,
   DEPTH_FLOOR,
   DEPTH_TARGET,
-  inspectDepthLedger,
   inspectModuleContent,
   inspectModuleOrder,
+  lessonWordCount,
 } from "../lib/dsa/content-rules";
 
 const MANIFEST = path.join(process.cwd(), ".next", "prerender-manifest.json");
@@ -122,7 +121,6 @@ async function main(): Promise<void> {
   console.log("\n--- content model ---");
   for (const finding of [
     ...inspectModuleOrder(modules),
-    ...inspectDepthLedger(modules),
     ...modules.flatMap((mod) => inspectModuleContent(mod)),
   ]) {
     if (finding.level === "fail") {
@@ -134,16 +132,23 @@ async function main(): Promise<void> {
   ok("content model checked");
 
   const totalLessons = modules.reduce((n, mod) => n + mod.lessons.length, 0);
-  const deepened = modules.reduce(
-    (n, mod) =>
-      n +
-      mod.lessons.filter((lesson) =>
-        DEEPENED_LESSONS.has(`${mod.slug}/${lesson.slug}`),
-      ).length,
-    0,
-  );
+  // Measured, not looked up. The ledger that tracked the content pass is gone,
+  // so this number has to be derived from the prose itself — otherwise the
+  // summary would report whatever the last edit claimed rather than what the
+  // lesson contains.
+  let atFloor = 0;
+  let belowFloor = 0;
+  let proseWords = 0;
+  for (const mod of modules) {
+    for (const lesson of mod.lessons) {
+      const words = lessonWordCount(lesson);
+      proseWords += words;
+      if (words >= DEPTH_FLOOR) atFloor += 1;
+      else belowFloor += 1;
+    }
+  }
   ok(
-    `depth: ${deepened} of ${totalLessons} lessons deepened (floor ${DEPTH_FLOOR}, target ${DEPTH_TARGET})`,
+    `depth: ${atFloor} of ${totalLessons} lessons at the ${DEPTH_FLOOR}-word floor (target ${DEPTH_TARGET}), ${belowFloor} below, ${proseWords} prose words total`,
   );
 
   // ---- config -> route (static) ----

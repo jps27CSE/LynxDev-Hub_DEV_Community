@@ -46,75 +46,6 @@ const VALID_VISUAL_KINDS = new Set<DsaFrame["kind"]>([
 export const DEPTH_FLOOR = 650;
 export const DEPTH_TARGET = 900;
 
-/**
- * The ratchet. A lesson listed here must meet the floor or the suite fails;
- * an unlisted lesson warns instead, so unfinished work never makes the tree
- * red. Keys are `<module>/<lesson>`.
- *
- * When this set contains every lesson, delete it and make the floor
- * unconditional — a ratchet that outlives its purpose is just a list to
- * forget.
- */
-export const DEEPENED_LESSONS = new Set<string>([
-  // slice 0
-  "foundations/what-is-dsa",
-  "foundations/measuring-cost",
-  "foundations/recursion-basics",
-  // slice 1
-  "complexity-and-maths/counting-ops",
-  "complexity-and-maths/recurrences",
-  "complexity-and-maths/number-basics",
-  "arrays-and-strings/array-basics",
-  "arrays-and-strings/two-pointers",
-  "arrays-and-strings/prefix-sums",
-  "searching/linear-search",
-  "searching/binary-search",
-  "searching/search-on-answer",
-  // slice 2
-  "sorting/elementary-sorts",
-  "sorting/merge-sort",
-  "sorting/quick-sort",
-  "sorting/linear-sorts",
-  "hashing/hash-functions",
-  "hashing/collisions",
-  "hashing/maps-and-sets",
-  "hashing/frequency-patterns",
-  // slice 3
-  "linked-lists/basics",
-  "linked-lists/operations",
-  "linked-lists/cycle-detection",
-  "linked-lists/merge-lists",
-  "stacks-and-queues/stack",
-  "stacks-and-queues/queue",
-  "stacks-and-queues/monotonic-stack",
-  "stacks-and-queues/lru-cache",
-  // slice 4
-  "binary-trees/representation",
-  "binary-trees/traversals",
-  "binary-trees/height-and-diameter",
-  "binary-search-trees/bst-property",
-  "binary-search-trees/operations",
-  "binary-search-trees/bst-problems",
-  "heaps/heap-basics",
-  "heaps/heap-operations",
-  "heaps/top-k",
-  // slice 5
-  "two-pointers-and-sliding-window/two-pointers",
-  "two-pointers-and-sliding-window/sliding-window",
-  "two-pointers-and-sliding-window/advanced-windows",
-  "recursion-and-backtracking/recursion-patterns",
-  "recursion-and-backtracking/subsets-and-permutations",
-  "recursion-and-backtracking/backtracking",
-  // slice 6
-  "greedy/greedy-basics",
-  "greedy/interval-scheduling",
-  "greedy/classic-greedy",
-  "graphs/representation",
-  "graphs/traversals",
-  "graphs/shortest-paths",
-  "graphs/mst-and-union-find",
-]);
-
 const PROSE_KINDS = new Set<DsaLessonSection["kind"]>([
   "scenario",
   "concept",
@@ -170,12 +101,8 @@ export function collectChapterLeaves(
   return into;
 }
 
-export function inspectModuleContent(
-  module: DsaModule,
-  deepened: ReadonlySet<string> = DEEPENED_LESSONS,
-): ContentFinding[] {
+export function inspectModuleContent(module: DsaModule): ContentFinding[] {
   const findings: ContentFinding[] = [];
-  const thin: string[] = [];
   const lessonSlugs = new Set(module.lessons.map((l) => l.slug));
   const leaves = collectChapterLeaves(module.chapters);
   const binding =
@@ -311,91 +238,49 @@ export function inspectModuleContent(
       }
     }
 
-    // Depth is checked only for lessons already converted. An unconverted
-    // lesson is collected for the module-level warning below instead, so a
-    // half-finished content pass never turns the suite red.
+    // Every lesson meets the floor. The ledger that exempted unfinished
+    // modules during the content pass is gone; a lesson added later is held to
+    // the same bar from its first commit.
     const key = `${module.slug}/${lesson.slug}`;
     const words = lessonWordCount(lesson);
-    if (deepened.has(key)) {
-      if (words < DEPTH_FLOOR) {
-        findings.push({
-          level: "fail",
-          code: "lesson-depth",
-          message: `${key}: ${words} prose words, floor is ${DEPTH_FLOOR}`,
-        });
-      }
-      if (sources.length < 2) {
-        findings.push({
-          level: "fail",
-          code: "lesson-sources-thin",
-          message: `${key}: ${sources.length} source(s), a deep lesson needs at least 2`,
-        });
-      }
-      const explanatory = lesson.sections.filter(
-        (section) =>
-          section.kind === "scenario" ||
-          section.kind === "concept" ||
-          section.kind === "compare",
-      ).length;
-      if (explanatory < 3) {
-        findings.push({
-          level: "fail",
-          code: "lesson-theory-thin",
-          message: `${key}: ${explanatory} explanatory section(s), a deep lesson needs at least 3`,
-        });
-      }
-      const recap = lesson.sections.find((section) => section.kind === "recap");
-      const recapPoints = recap?.kind === "recap" ? recap.points.length : 0;
-      if (recapPoints < 3) {
-        findings.push({
-          level: "fail",
-          code: "recap-thin",
-          message: `${key}: recap has ${recapPoints} point(s), needs at least 3`,
-        });
-      }
-    } else {
-      thin.push(`${lesson.slug} (${words})`);
-    }
-  }
-
-  if (thin.length > 0) {
-    const done = module.lessons.length - thin.length;
-    findings.push({
-      level: "warn",
-      code: "module-not-deepened",
-      message: `${module.slug}: ${done} of ${module.lessons.length} lessons deepened; thin: ${thin.join(", ")}`,
-    });
-  }
-
-  return findings;
-}
-
-/**
- * The ledger is only a gate if its keys still name real lessons. A renamed or
- * deleted lesson would otherwise leave the ledger guarding nothing, and the
- * suite would stay green while depth quietly regressed.
- */
-export function inspectDepthLedger(
-  modules: DsaModule[],
-  deepened: ReadonlySet<string> = DEEPENED_LESSONS,
-): ContentFinding[] {
-  const present = new Set<string>();
-  for (const module of modules) {
-    for (const lesson of module.lessons) {
-      present.add(`${module.slug}/${lesson.slug}`);
-    }
-  }
-
-  const findings: ContentFinding[] = [];
-  for (const key of deepened) {
-    if (!present.has(key)) {
+    if (words < DEPTH_FLOOR) {
       findings.push({
         level: "fail",
-        code: "depth-ledger-stale",
-        message: `${key}: listed as deepened, but no such lesson exists`,
+        code: "lesson-depth",
+        message: `${key}: ${words} prose words, floor is ${DEPTH_FLOOR}`,
+      });
+    }
+    if (sources.length < 2) {
+      findings.push({
+        level: "fail",
+        code: "lesson-sources-thin",
+        message: `${key}: ${sources.length} source(s), a deep lesson needs at least 2`,
+      });
+    }
+    const explanatory = lesson.sections.filter(
+      (section) =>
+        section.kind === "scenario" ||
+        section.kind === "concept" ||
+        section.kind === "compare",
+    ).length;
+    if (explanatory < 3) {
+      findings.push({
+        level: "fail",
+        code: "lesson-theory-thin",
+        message: `${key}: ${explanatory} explanatory section(s), a deep lesson needs at least 3`,
+      });
+    }
+    const recap = lesson.sections.find((section) => section.kind === "recap");
+    const recapPoints = recap?.kind === "recap" ? recap.points.length : 0;
+    if (recapPoints < 3) {
+      findings.push({
+        level: "fail",
+        code: "recap-thin",
+        message: `${key}: recap has ${recapPoints} point(s), needs at least 3`,
       });
     }
   }
+
   return findings;
 }
 

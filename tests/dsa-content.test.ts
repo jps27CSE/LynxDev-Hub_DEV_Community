@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 
 import { loadAllDsaModules } from "../config/dsa/registry";
 import {
-  DEEPENED_LESSONS,
-  inspectDepthLedger,
+  DEPTH_FLOOR,
   inspectModuleContent,
   inspectModuleOrder,
 } from "../lib/dsa/content-rules";
@@ -100,30 +99,61 @@ test("dsa-content: every module passes content rules", () => {
   assert.deepEqual(fails, [], fails.map((f) => f.message).join("\n"));
 });
 
-test("dsa-content: a converted lesson below the depth floor fails", () => {
+/**
+ * A lesson whose prose totals exactly `words`. The two one-word concept
+ * sections and the three one-word recap points satisfy the "at least three
+ * explanatory sections" and "at least three recap points" rules, so a finding
+ * from this fixture can only be about depth.
+ */
+function lessonWithProse(slug: string, words: number): DsaLesson {
+  const overhead = 5; // two 1-word concepts + three 1-word recap points
+  return lessonWith(slug, {
+    sections: [
+      {
+        kind: "scenario",
+        title: "Problem",
+        body: "word ".repeat(words - overhead),
+      },
+      { kind: "concept", title: "How", body: "word" },
+      { kind: "concept", title: "Why", body: "word" },
+      { kind: "recap", points: ["one", "two", "three"] },
+    ],
+  });
+}
+
+test("dsa-content: a lesson exactly at the depth floor passes", () => {
   const mod: DsaModule = {
     ...moduleAt(1, 0, "Foundations"),
     slug: "m1",
-    lessons: [lessonWith("short")],
+    lessons: [lessonWithProse("exact", DEPTH_FLOOR)],
   };
-  const codes = inspectModuleContent(mod, new Set(["m1/short"])).map(
-    (f) => f.code,
-  );
-  assert.deepEqual(codes, ["lesson-depth"]);
+  const fails = inspectModuleContent(mod).filter((f) => f.level === "fail");
+  assert.deepEqual(fails, [], fails.map((f) => f.message).join("\n"));
 });
 
-test("dsa-content: a converted lesson with one source fails", () => {
+test("dsa-content: one word below the floor fails, and it fails rather than warns", () => {
+  const mod: DsaModule = {
+    ...moduleAt(1, 0, "Foundations"),
+    slug: "m1",
+    lessons: [lessonWithProse("short", DEPTH_FLOOR - 1)],
+  };
+  const findings = inspectModuleContent(mod);
+  assert.deepEqual(
+    findings.map((f) => f.code),
+    ["lesson-depth"],
+  );
+  assert.equal(findings[0].level, "fail");
+  assert.match(findings[0].message, new RegExp(`floor is ${DEPTH_FLOOR}`));
+});
+
+test("dsa-content: a lesson with one source fails", () => {
   const mod: DsaModule = {
     ...moduleAt(1, 0, "Foundations"),
     slug: "m1",
     lessons: [
       lessonWith("one-source", {
         sections: [
-          {
-            kind: "scenario",
-            title: "Problem",
-            body: "word ".repeat(700),
-          },
+          { kind: "scenario", title: "Problem", body: "word ".repeat(700) },
           { kind: "concept", title: "How", body: "word ".repeat(10) },
           { kind: "concept", title: "Why", body: "word ".repeat(10) },
           { kind: "recap", points: ["one", "two", "three"] },
@@ -132,60 +162,24 @@ test("dsa-content: a converted lesson with one source fails", () => {
       }),
     ],
   };
-  const codes = inspectModuleContent(mod, new Set(["m1/one-source"])).map(
-    (f) => f.code,
-  );
+  const codes = inspectModuleContent(mod).map((f) => f.code);
   assert.deepEqual(codes, ["lesson-sources-thin"]);
 });
 
-test("dsa-content: a converted lesson that meets the floor has no failures", () => {
+test("dsa-content: a lesson with two explanatory sections fails", () => {
   const mod: DsaModule = {
     ...moduleAt(1, 0, "Foundations"),
     slug: "m1",
     lessons: [
-      lessonWith("deep", {
+      lessonWith("thin-theory", {
         sections: [
-          {
-            kind: "scenario",
-            title: "Problem",
-            body: "word ".repeat(700),
-          },
+          { kind: "scenario", title: "Problem", body: "word ".repeat(700) },
           { kind: "concept", title: "How", body: "word ".repeat(10) },
-          { kind: "concept", title: "Why", body: "word ".repeat(10) },
           { kind: "recap", points: ["one", "two", "three"] },
         ],
       }),
     ],
   };
-  const fails = inspectModuleContent(mod, new Set(["m1/deep"])).filter(
-    (f) => f.level === "fail",
-  );
-  assert.deepEqual(fails, []);
-});
-
-test("dsa-content: an unconverted lesson warns instead of failing", () => {
-  const mod: DsaModule = {
-    ...moduleAt(1, 0, "Foundations"),
-    slug: "m1",
-    lessons: [lessonWith("short")],
-  };
-  const findings = inspectModuleContent(mod, new Set());
-  assert.equal(findings.length, 1);
-  assert.equal(findings[0].level, "warn");
-  assert.equal(findings[0].code, "module-not-deepened");
-  assert.match(findings[0].message, /0 of 1 lessons deepened/);
-});
-
-test("dsa-content: the depth ledger cannot name a missing lesson", () => {
-  const findings = inspectDepthLedger([], new Set(["gone/lesson"]));
-  assert.deepEqual(
-    findings.map((f) => f.code),
-    ["depth-ledger-stale"],
-  );
-});
-
-test("dsa-content: every ledger key exists in the real content", () => {
-  const findings = inspectDepthLedger(loadAllDsaModules());
-  assert.deepEqual(findings, [], findings.map((f) => f.message).join("\n"));
-  assert.ok(DEEPENED_LESSONS.size > 0);
+  const codes = inspectModuleContent(mod).map((f) => f.code);
+  assert.deepEqual(codes, ["lesson-theory-thin"]);
 });

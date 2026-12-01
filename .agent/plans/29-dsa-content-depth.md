@@ -11,9 +11,10 @@ return 200.
 
 **Status:** Approved 2026-11-26. Slice 0 committed (`1840160`), slice 1
 committed (`7b5f44f`), slice 2 committed (`b11c6d7`), slice 3 committed
-(`4283955`), slice 4 committed (`0a5611d`). **Slice 5 committed**
-(`427e836`). **Slice 6 implemented** (7 lessons, 50 of 59 deepened).
-Uncommitted pending manual test. Slice 7 pending.
+(`4283955`), slice 4 committed (`0a5611d`), slice 5 committed (`427e836`),
+slice 6 committed (`ac22b81`). **Slice 7 implemented 2026-12-01** — 9 lessons,
+**59 of 59**, and the depth ratchet is retired: the floor is now unconditional
+(§3.2). Uncommitted pending manual test. **Content pass complete.**
 
 **Builds on:** `.agent/plans/26-dsa-module.md` (routes, schema, engine, visual
 player). This plan changes content, one content-rule gate, and the word-count
@@ -197,9 +198,17 @@ Why: the gate and the displayed reading time must never disagree about what a
 word is. Two implementations would drift, and the displayed "5 min" would
 eventually describe a lesson the gate thinks is 400 words.
 
-### 3.2 The ledger
+### 3.2 The ledger — retired at 59/59
 
-In `lib/dsa/content-rules.ts`:
+> **Superseded 2026-12-01 (slice 7):** the increment below is what shipped
+> through slices 0–6 and is kept because it explains why the content pass was
+> allowed to land half-converted. It is gone from the code: `DEEPENED_LESSONS`,
+> `inspectDepthLedger`, `module-not-deepened` and `depth-ledger-stale` were all
+> deleted when the last nine lessons landed. `inspectModuleContent` now checks
+> every lesson with no second argument, and the slice log records the deletion
+> (§9.26).
+
+During the content pass, `lib/dsa/content-rules.ts` held:
 
 ```ts
 export const DEPTH_FLOOR = 650;
@@ -218,59 +227,50 @@ const DEEPENED_LESSONS = new Set<string>([
 ]);
 ```
 
-When the ledger reaches 59/59, delete the ledger and make the floor
-unconditional in a follow-up change. A ratchet that outlives its purpose is
-just a list to forget.
+When the ledger reached 59/59, the next change deleted the ledger and made the
+floor unconditional. A ratchet that outlives its purpose is just a list to
+forget — and a list nobody re-reads is how a converted lesson quietly drops
+back to four sentences.
 
-### 3.3 Rules
+### 3.3 Rules (as shipped)
 
-Inside `inspectModuleContent(module)`, for each lesson:
+Inside `inspectModuleContent(module)`, for **every** lesson:
 
-| Condition                                                        | Level | Code                   |
-| ---------------------------------------------------------------- | ----- | ---------------------- |
-| Ledger lesson, prose words < 650                                  | fail  | `lesson-depth`         |
-| Ledger lesson, fewer than 2 sources                               | fail  | `lesson-sources-thin`  |
-| Ledger lesson, fewer than 3 explanatory sections                  | fail  | `lesson-theory-thin`   |
-| Ledger lesson, recap has fewer than 3 points                      | fail  | `recap-thin`           |
-| Not in ledger                                                     | warn  | one per module, not per lesson |
+| Condition                           | Level | Code                  |
+| ----------------------------------- | ----- | --------------------- |
+| Prose words < 650                   | fail  | `lesson-depth`        |
+| Fewer than 2 sources                | fail  | `lesson-sources-thin` |
+| Fewer than 3 explanatory sections   | fail  | `lesson-theory-thin`  |
+| Recap has fewer than 3 points       | fail  | `recap-thin`          |
 
-The module warning is aggregated:
-
-```
-WARN [module-not-deepened] foundations: 1 of 3 lessons deepened; thin: measuring-cost (155), recursion-basics (117)
-```
-
-That is 18 lines at the start, not 56, and each line names the remaining work
-and its current depth. A new lesson added to a converted module is thin by
-definition and appears here immediately.
-
-A second pure function, `inspectDepthLedger(modules)`, fails with
-`depth-ledger-stale` if a key in the ledger no longer exists. Without it, a
-renamed lesson would silently leave the ledger guarding nothing.
+There is no warning branch and no exemption. A new lesson added to any module
+is held to the same bar from its first commit, which is the point of retiring
+the ratchet rather than leaving it at 59 keys.
 
 ### 3.4 Tests (`tests/dsa-content.test.ts`)
 
-1. **Every ledger key exists** in the loaded modules (`depth-ledger-stale`
-   returns nothing).
-2. **A converted lesson below the floor fails** — build a minimal module with
-   one ledger lesson of 20 words; expect `lesson-depth`. This is a fixture, not
-   a real module, so it stays stable as content grows.
-3. **A converted lesson with one source fails** — expect
-   `lesson-sources-thin`.
-4. **An unconverted lesson warns, never fails** — the same fixture without the
-   ledger key; expect `module-not-deepened` at `warn`.
-5. **A stale key fails** — call `inspectDepthLedger([])`; the real ledger has
-   keys, so every one is stale. Assert the code.
-6. **Mutation check** (manual, recorded in the slice log): lower a real
-   converted lesson below 650 words, confirm `npm test` goes red with
-   `lesson-depth`, restore byte-identically; remove one source, confirm
-   `lesson-sources-thin`, restore.
+1. **A lesson exactly at the floor passes** — a fixture of precisely
+   `DEPTH_FLOOR` prose words, split so the source, theory and recap rules are
+   all satisfied; expect no failures. This pins the `>=` boundary: a mutation to
+   `<=` turns it red.
+2. **One word below the floor fails, and fails rather than warns** — expect
+   exactly one `lesson-depth` at level `fail`. Reintroducing the warn path
+   changes the code and the level, so the test fails.
+3. **A lesson with one source fails** — expect `lesson-sources-thin`.
+4. **A lesson with two explanatory sections fails** — expect
+   `lesson-theory-thin`.
+5. **The real content passes** — `every module passes content rules`, which is
+   now the same assertion the ledger used to make for 50 of 59 lessons.
+6. **Mutation checks** (manual, recorded in the slice log): raise
+   `DEPTH_FLOOR` so every lesson fails and confirm the suite names all 59, not
+   only the previously-ledgered 50; flip `<` to `<=` and confirm test 1 goes
+   red; restore byte-identically each time.
 
-`scripts/check-dsa.ts` adds `inspectDepthLedger` to its findings loop and
-prints a summary line:
+`scripts/check-dsa.ts` prints a summary that is **measured from the prose**,
+not read from a list:
 
 ```
-DSA depth: 3 of 59 lessons deepened (floor 650 words, target 900)
+OK   depth: 59 of 59 lessons at the 650-word floor (target 900), 0 below, 64499 prose words total
 ```
 
 ### 3.5 What the gate cannot do
@@ -1186,3 +1186,130 @@ URLs, all verified 200 on 2026-12-01; GFG links use the canonical
    lesson teaches. Claiming parallelism to contrast with Prim was a
    rhetorical shortcut that would not survive a follow-up question.
 5. **No gate change and no videos.** Slice 6 only adds seven ledger keys.
+
+#### 9.24 Lessons (slice 7, 9 lessons, 476 → 10,968 words)
+
+| Lesson | Words | Explanatory sections | Sources |
+|--------|------:|---------------------:|--------:|
+| `dp-basics` | 1,300 | 6 | 2 |
+| `one-d-dp` | 1,119 | 5 | 2 |
+| `two-d-dp` | 1,153 | 5 | 2 |
+| `knapsack` | 1,148 | 5 | 2 |
+| `trie-basics` | 1,261 | 5 | 2 |
+| `trie-problems` | 989 | 4 | 2 |
+| `bit-manipulation` | 1,273 | 5 | 2 |
+| `segment-tree` | 1,290 | 5 | 2 |
+| `string-algorithms` | 1,435 | 6 | 2 |
+
+The three modules were the last thin ones: 195 words in `dynamic-programming`,
+117 in `tries`, 164 in `advanced-topics`. 18 source refs across 13 distinct
+URLs, all verified 200 on 2026-12-01.
+
+`segment-tree` was the lesson that most needed the rewrite: its title promised
+"Segment tree & Fenwick" while the code section only ever built a Fenwick tree.
+Both structures are now derived, with a query-decomposition trace for the
+segment tree (root 15 → children 8 and 7 → `[1,3]` visits three nodes, not
+three leaves) and the boundary between them stated as an operation property:
+a Fenwick range query subtracts two prefixes, so it needs an inverse, which is
+why min and max are out of reach and the segment tree is not.
+
+#### 9.25 Verification
+
+- `npx tsc --noEmit`: clean.
+- `npm test`: **752 pass, 0 fail** (754 − 6 ledger tests + 4 unconditional-floor
+  tests). Judge cases **401 → 487** (+86); these three modules now hold
+  **106 authored cases** (49 dynamic-programming / 20 tries / 37
+  advanced-topics), up from 20.
+- `npm run build`: exit 0; 84 config→route entries, 83 page routes resolve.
+- `npm run check:dsa`: **all checks passed, 0 warnings** (3 → 0), and the
+  summary is now measured: `depth: 59 of 59 lessons at the 650-word floor
+  (target 900), 0 below, 64499 prose words total`.
+- `npm run format:check`: green.
+- **Mutation A** — `DEPTH_FLOOR` 650 → 1650: `npm test` went red naming **all
+  59 lessons** (unique keys counted, not just lines). Under the ledger the same
+  mutation named 50, which is the whole argument for deleting it.
+  `content-rules.ts` restored byte-identically (sha256 `204ae38d…73b22`).
+- **Mutation B** — `words < DEPTH_FLOOR` → `<=`: exactly one test failed,
+  `a lesson exactly at the depth floor passes`. Restored byte-identically
+  (same sha256).
+- **Mutation C** — `check-dsa.ts` summary counting `>= DEPTH_TARGET` instead of
+  `>= DEPTH_FLOOR`: printed `46 of 59 … 13 below` instead of `59 of 59 … 0
+  below`, proving the number is computed from the prose. Restored
+  byte-identically (sha256 `6428cae9…4ab95`).
+- **Rendered pages** (dark media emulated, headless Chrome): all nine lessons at
+  375 px and 1600 px. `scrollWidth === innerWidth` everywhere; 7–9 TOC entries,
+  every anchor resolves; 2 sources; **921–1,346 rendered prose words** across
+  4–6 `.cp-prose` blocks; 5–7 min read.
+- **Page bytes**, measured by stashing the three changed module files, building
+  HEAD's content, restoring and rebuilding (the rebuild reproduced every
+  after-count exactly): `dp-basics` 50,967 → 74,785; `one-d-dp` 49,988 →
+  72,075; `two-d-dp` 49,884 → 72,530; `knapsack` 50,438 → 72,242;
+  `trie-basics` 49,907 → 73,562; `trie-problems` 43,842 → 68,518;
+  `bit-manipulation` 49,468 → 74,375; `segment-tree` 50,324 → 76,035;
+  `string-algorithms` 50,677 → 78,692. Growth **+21.3–27.4 KB** per lesson.
+
+#### 9.26 The ratchet is retired
+
+`DEEPENED_LESSONS` (59 keys), `inspectDepthLedger`, the `module-not-deepened`
+warning branch and the `depth-ledger-stale` code were deleted in the same change
+that added the last nine lessons. `inspectModuleContent` lost its optional
+second argument, so no caller can exempt a module any more.
+
+The three ledger tests were replaced by four that pin the boundary the ledger
+made unnecessary: exactly-at-floor passes, one-below fails **and is a `fail`
+rather than a `warn`**, one source fails, two explanatory sections fail. The
+`check:dsa` summary no longer consults a set — it counts words, which is the
+difference between reporting what was claimed and reporting what is there.
+
+Two things the deletion removes, both worth stating because they were the
+ledger's actual cost: a converted lesson could still regress silently if
+somebody deleted its key "temporarily", and the gate's coverage depended on a
+hand-maintained list matching reality — the same class of drift as a
+hand-written TOC. Neither is now possible.
+
+#### 9.27 Deviations and observations
+
+1. **Three traces were wrong in the first draft and were re-derived.** The
+   memoized-Fibonacci paragraph quoted "eleven calls instead of fifteen" — a
+   number that depends on whether the base cases are themselves memoized, and
+   that I could not reproduce from the shipped solution for `n = 5`. Rather
+   than pick a different unsupported number, the lesson now says the count
+   falls to single digits and that the gap widens with `n`, which is the claim
+   the derivation actually supports. The knapsack trace said the second item
+   left "capacities 3 and above hold 4 … except capacity 4", when in fact only
+   capacity 3 holds 4 and capacities 4–7 all hold 5 — the write-up had
+   special-cased the one cell it checked and generalised the rest. The Fenwick
+   trace wrote "prefix query at 4 reads 4 then 0", describing a loop iteration
+   that does not exist. Each was found by re-running the arithmetic against the
+   shipped solution rather than re-reading the prose — the same method that
+   caught the slice-6 count errors, and the reason every trace is recomputed
+   before hand-off rather than trusted because it reads plausibly.
+2. **Two claims were narrowed to what is true.** "LCS is edit distance
+   restricted to insertions and deletions" is loose — the two are related by
+   `|a| + |b| − 2·LCS`, not by restricting the recurrence — so the lesson now
+   states the relation instead of the analogy. The trie lesson's
+   "200,000 words → roughly 500,000 nodes" was an invented measurement and is
+   gone; the structural claim (nodes are bounded by distinct prefixes) is the
+   part that survives scrutiny.
+3. **A trie prefix count needed a root counter.** `countPrefix('')` returned 0
+   for a non-empty trie because the counter was incremented per edge rather
+   than per word. Fixed by incrementing the root on insert, and pinned with a
+   test that asserts `countPrefix('') === 2` after two inserts. The test is the
+   reason the fix is visible: without it, the empty prefix is the one input
+   nobody tries.
+4. **`advanced-topics`'s description mentioned union-find**, which is taught in
+   `graphs` and has no lesson in this module. The description now lists what
+   the module contains. A description that advertises a lesson the module does
+   not have is the same defect class as an outline leaf with no lesson behind
+   it.
+5. **Word counts overshot again** (989–1,435 against a 900 target), and for the
+   same structural reason as slice 6: the worked trace plus the proof do not
+   fit in one section without becoming unreadable. The rendered pages stay at
+   68–79 KB with no overflow at either width, so no trimming was forced.
+6. **`trie-problems` cites GFG's Word Search II rather than LeetCode 212.**
+   LeetCode returns 403 to `curl` (bot blocking, not a dead link), so it cannot
+   be verified in the way every other source in this plan was verified. The GFG
+   page covers the same problem and returns 200. This is the same substitution
+   the LRU lesson needed in slice 3, and it is now the standing rule: a source
+   that cannot be verified with the same command as the others is not shipped
+   as the only reference.
