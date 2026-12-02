@@ -68,6 +68,42 @@ export const arraysAndStringsModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "Contiguous memory, insert shifts, in-place reverse",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "An array is a contiguous block of same-sized values: the address of index i is base + i*size, so reading arr[i] is one multiplication away, which is O(1).",
+              state: {
+                kind: "array",
+                values: [10, 20, 30, 40],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Insert 25 at index 2: every element from index 2 on shifts right, then 25 is written. Inserting at the front shifts all n elements; inserting at the end shifts none.",
+              state: {
+                kind: "array",
+                values: [10, 20, 25, 30, 40],
+              },
+            },
+            {
+              id: "f3",
+              kind: "array",
+              caption:
+                "Reverse in place: left = 0 and right = n - 1, swap and move inward; positions outside [left, right] already hold their final values, and the loop stops when left >= right.",
+              state: {
+                kind: "array",
+                values: [40, 30, 20, 10],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Reverse in place",
           language: "javascript",
@@ -329,6 +365,32 @@ export const arraysAndStringsModule: DsaModule = {
             <p>Prefix sums and a sliding window both answer range questions without rescanning, but they assume different things. A sliding window maintains a property of a contiguous window while both ends move forward; it needs that property to be maintainable when an element leaves. That works for sums of positive numbers, but not for sums with negatives: adding a negative can make a shorter window better, so the rule for moving the left end no longer holds.</p>
             <p>Prefix sums do not care about sign. They need the operation to be invertible, so sums and XOR work and minimum does not. The trade is memory: an <code>O(n)</code> prefix array versus <code>O(1)</code> window state. If the data is all positive and the question is “longest or shortest window satisfying X”, reach for the window. If the question is “sum of this exact range” and negatives are allowed, reach for the prefix.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Build the prefix array, then subtract",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Build the prefix array in one pass: prefix[0] = 0 and prefix[i + 1] = prefix[i] + arr[i]. For arr = [1,2,3,4,5] the prefix array is [0,1,3,6,10,15].",
+              state: {
+                kind: "array",
+                values: [0, 1, 3, 6, 10, 15],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "The range sum is two subtractions: sum(l, r) = prefix[r + 1] - prefix[l]. For indices 1 through 3: prefix[4] - prefix[1] = 10 - 1 = 9, which is 2 + 3 + 4.",
+              state: {
+                kind: "array",
+                values: [0, 1, 3, 6, 10, 15],
+              },
+            },
+          ],
         },
         {
           kind: "code",

@@ -72,6 +72,55 @@ export const searchingModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "Linear search scanning for the target",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Target 7, array [4,2,7,1]. The scan starts at index 0: arr[0] = 4 != 7, so keep going.",
+              state: {
+                kind: "array",
+                values: [4, 2, 7, 1],
+                highlight: [0],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Index 1: arr[1] = 2 != 7. The target is not behind this index, but the scan cannot know that without checking.",
+              state: {
+                kind: "array",
+                values: [4, 2, 7, 1],
+                highlight: [1],
+              },
+            },
+            {
+              id: "f3",
+              kind: "array",
+              caption: "Index 2: arr[2] = 7 = target. Return 2.",
+              state: {
+                kind: "array",
+                values: [4, 2, 7, 1],
+                highlight: [2],
+              },
+            },
+            {
+              id: "f4",
+              kind: "array",
+              caption:
+                "Index 3: arr[3] = 1 != 7. The loop ends with no match, so return -1.",
+              state: {
+                kind: "array",
+                values: [4, 2, 7, 1],
+                highlight: [3],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Linear search",
           language: "javascript",
@@ -360,6 +409,52 @@ return lo;</code></pre>
             <p>“Minimum” and “maximum” flip the template. For the largest feasible value, switch to the upper midpoint <code>mid = lo + Math.floor((hi − lo + 1) / 2)</code>, then <code>lo = mid</code> when feasible and <code>hi = mid − 1</code> otherwise, and return <code>lo</code>; or negate the predicate and reuse the minimum template. Mixing the two produces an off-by-one that passes small tests.</p>
             <p>Finally, the answer space must be discrete or the comparison must be tolerant. Integer ranges are the easy case. Continuous ranges need an iteration budget, not an equality test.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Binary search the answer space",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Piles [3,6,7,11], 8 hours. Binary search the answer space: lo = 1, hi = 11, mid = 6, hours = 1+1+2+2 = 6 <= 8, so feasible, hi = 6.",
+              state: {
+                kind: "array",
+                values: [3, 6, 7, 11],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "mid = 3: hours = 1+2+3+4 = 10 > 8, infeasible, so lo = 4.",
+              state: {
+                kind: "array",
+                values: [3, 6, 7, 11],
+              },
+            },
+            {
+              id: "f3",
+              kind: "array",
+              caption:
+                "mid = 5: hours = 1+2+2+3 = 8 <= 8, feasible, so hi = 5.",
+              state: {
+                kind: "array",
+                values: [3, 6, 7, 11],
+              },
+            },
+            {
+              id: "f4",
+              kind: "array",
+              caption:
+                "mid = 4: hours = 8 <= 8, feasible, so hi = 4; lo = hi = 4, the smallest feasible speed. Answer: 4.",
+              state: {
+                kind: "array",
+                values: [3, 6, 7, 11],
+              },
+            },
+          ],
         },
         {
           kind: "code",
