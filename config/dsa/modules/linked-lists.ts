@@ -74,6 +74,43 @@ export const linkedListsModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "A node, a head, and the hop count",
+          frames: [
+            {
+              id: "f1",
+              kind: "linkedlist",
+              caption:
+                "Trace 1 -> 2 -> 3 -> null: head.val = 1, head.next.next.val = 3, and the last node's next is null. Asking for the 3rd node costs two hops, O(k).",
+              state: {
+                kind: "linkedlist",
+                nodes: [
+                  { value: 1, next: "2" },
+                  { value: 2, next: "3" },
+                  { value: 3 },
+                ],
+                head: "1",
+              },
+            },
+            {
+              id: "f2",
+              kind: "linkedlist",
+              caption:
+                "Insert at the head: create a node whose next is the old head, then point the head at it — one write, O(1). An array unshift shifts all n elements, O(n).",
+              state: {
+                kind: "linkedlist",
+                nodes: [
+                  { value: 0, next: "1" },
+                  { value: 1, next: "2" },
+                  { value: 2, next: "3" },
+                  { value: 3 },
+                ],
+                head: "0",
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Length and traversal",
           language: "javascript",
@@ -222,6 +259,42 @@ console.log(toArray(build([1, 2, 3])));`,
             <p>An array can also be reversed in <code>O(n)</code> time and <code>O(1)</code> space by swapping from both ends, so the list version is not asymptotically better. It is the only option when the data is already a chain of nodes and copying it into an array would double the memory.</p>
             <p>Swapping values instead of rewiring pointers also looks like a reversal, and costs the same time and space. It is usually the wrong answer because it changes node identity: an external reference to the node that held 1 now sees 3. The build task in this module rejects that solution for exactly this reason, and the rejection is not pedantry — caches, LRU lists and undo chains all hold node references across the operation.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Reverse: save next before rewiring",
+          frames: [
+            {
+              id: "f1",
+              kind: "linkedlist",
+              caption:
+                "Reverse 1 -> 2 -> 3 -> null: prev = null, curr = head = 1. Step: next = 2 (save), 1.next = null, prev = 1, curr = 2.",
+              state: {
+                kind: "linkedlist",
+                nodes: [
+                  { value: 1, next: "" },
+                  { value: 2, next: "3" },
+                  { value: 3 },
+                ],
+                head: "1",
+              },
+            },
+            {
+              id: "f2",
+              kind: "linkedlist",
+              caption:
+                "Reverse: after the third step prev is the new head, giving 3 -> 2 -> 1 -> null. The new head is prev.",
+              state: {
+                kind: "linkedlist",
+                nodes: [
+                  { value: 3, next: "2" },
+                  { value: 2, next: "1" },
+                  { value: 1, next: "" },
+                ],
+                head: "3",
+              },
+            },
+          ],
         },
         {
           kind: "code",
@@ -418,6 +491,46 @@ console.log(toArray(reverse(build([1, 2, 3]))));`,
           `,
         },
         {
+          kind: "visual",
+          title: "Tortoise and hare meet",
+          frames: [
+            {
+              id: "f1",
+              kind: "linkedlist",
+              caption:
+                "Tortoise and hare on 1 -> 2 -> 3 -> 4 -> 5 -> 2 (cycle). Slow moves one, fast moves two: slow 2, fast 3; slow 3, fast 5; slow 4, fast 3; slow 5, fast 5 — they meet at 5.",
+              state: {
+                kind: "linkedlist",
+                nodes: [
+                  { value: 1, next: "2" },
+                  { value: 2, next: "3" },
+                  { value: 3, next: "4" },
+                  { value: 4, next: "5" },
+                  { value: 5, next: "2" },
+                ],
+                head: "1",
+              },
+            },
+            {
+              id: "f2",
+              kind: "linkedlist",
+              caption:
+                "Reset one pointer to the head, keep the other at the meeting point, and advance both one step at a time; they meet at the cycle entry.",
+              state: {
+                kind: "linkedlist",
+                nodes: [
+                  { value: 1, next: "2" },
+                  { value: 2, next: "3" },
+                  { value: 3, next: "4" },
+                  { value: 4, next: "5" },
+                  { value: 5, next: "2" },
+                ],
+                head: "1",
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Has cycle, and where it starts",
           language: "javascript",
@@ -601,6 +714,48 @@ console.log(hasCycle(build([1, 2, 3])));`,
             <p>Recursive merge is shorter but uses <code>O(n + m)</code> stack, which overflows on long lists. For <code>k</code> sorted lists, merging pairwise is <code>O(kN)</code> in the worst case; a min-heap of the <code>k</code> heads gives <code>O(N log k)</code>.</p>
             <p>Stability has a concrete consequence here. Merging <code>(1, a)</code> with <code>(1, b)</code> using <code>&lt;=</code> keeps <code>a</code> before <code>b</code>; using <code>&lt;</code> reverses them. If the nodes are events with the same timestamp, the tie-break silently changes arrival order — a bug that only appears when two events share a key, which is exactly when order matters.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Merge with a dummy head",
+          frames: [
+            {
+              id: "f1",
+              kind: "linkedlist",
+              caption:
+                "Dummy head + tail pointer: while both lists are non-empty, attach the smaller head to tail.next and advance the winning list. Trace merge(1 -> 3 -> 5, 2 -> 4 -> 6): result 1 -> 2 -> 3 -> 4 -> 5 -> 6.",
+              state: {
+                kind: "linkedlist",
+                nodes: [
+                  { value: 1, next: "2" },
+                  { value: 2, next: "3" },
+                  { value: 3, next: "4" },
+                  { value: 4, next: "5" },
+                  { value: 5, next: "6" },
+                  { value: 6 },
+                ],
+                head: "1",
+              },
+            },
+            {
+              id: "f2",
+              kind: "linkedlist",
+              caption:
+                "When one list is exhausted, attach the rest of the other in one step — the merge is O(n + m) and allocates no new nodes.",
+              state: {
+                kind: "linkedlist",
+                nodes: [
+                  { value: 1, next: "2" },
+                  { value: 2, next: "3" },
+                  { value: 3, next: "4" },
+                  { value: 4, next: "5" },
+                  { value: 5, next: "6" },
+                  { value: 6 },
+                ],
+                head: "1",
+              },
+            },
+          ],
         },
         {
           kind: "code",

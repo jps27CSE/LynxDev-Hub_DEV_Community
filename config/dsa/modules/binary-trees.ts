@@ -74,6 +74,52 @@ export const binaryTreesModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "A node, a root, and the recursive shape",
+          frames: [
+            {
+              id: "f1",
+              kind: "tree",
+              caption:
+                "A binary node holds a value and left/right refs; a tree is empty when the root is null, or a node whose refs point at two smaller trees. Trace 4(2(1,3),6(5,7)): root 4, left subtree rooted at 2, right at 6.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 4, left: "n2", right: "n5" },
+                  { id: "n2", value: 2, left: "n3", right: "n4" },
+                  { id: "n3", value: 1 },
+                  { id: "n4", value: 3 },
+                  { id: "n5", value: 6, left: "n6", right: "n7" },
+                  { id: "n6", value: 5 },
+                  { id: "n7", value: 7 },
+                ],
+                root: "n1",
+                highlight: ["n1"],
+              },
+            },
+            {
+              id: "f2",
+              kind: "tree",
+              caption:
+                "Depth counts edges from the root, which has depth 0; height is the longest downward path. For 4(2(1,3),6(5,7)) the root's height is 2.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 4, left: "n2", right: "n5" },
+                  { id: "n2", value: 2, left: "n3", right: "n4" },
+                  { id: "n3", value: 1 },
+                  { id: "n4", value: 3 },
+                  { id: "n5", value: 6, left: "n6", right: "n7" },
+                  { id: "n6", value: 5 },
+                  { id: "n7", value: 7 },
+                ],
+                root: "n1",
+                highlight: ["n1"],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Build from level order, count nodes",
           language: "javascript",
@@ -495,6 +541,63 @@ console.log(inorder(tree([4, 2, 6, 1, 3, 5, 7]))); // [1, 2, 3, 4, 5, 6, 7]`,
             <p>The second is a convention mismatch. Height in nodes and diameter in edges are both defensible, but <code>leftHeight + rightHeight</code> gives the diameter in edges when heights are in nodes. If the expected answer counts nodes on the path, add one. The sample tree's diameter is 3 edges and 4 nodes; both are "3" or "4" depending on the convention, and the tests must pin one.</p>
             <p>The third is recursion depth. A skewed tree of 100,000 nodes overflows the call stack, so a production height function on untrusted input needs an explicit stack or a depth limit. The fourth is the single-node case: its diameter is 0 edges, not 1, and a base case that returns 1 makes every answer one too large.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Height and diameter in one pass",
+          frames: [
+            {
+              id: "f1",
+              kind: "tree",
+              caption:
+                "Height: height(node) = 1 + max(height(left), height(right)), with the empty subtree as the base case. Trace 1(2(4,5),3): the root's height is 2, time O(n), stack O(h).",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 1, left: "n2", right: "n5" },
+                  { id: "n2", value: 2, left: "n3", right: "n4" },
+                  { id: "n3", value: 4 },
+                  { id: "n4", value: 5 },
+                  { id: "n5", value: 3 },
+                ],
+                root: "n1",
+              },
+            },
+            {
+              id: "f2",
+              kind: "tree",
+              caption:
+                "Diameter: the best path through a node is leftHeight + rightHeight, and the diameter is the max over all nodes. The naive version recomputes height at every node; one post-order pass computes both in O(n).",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 1, left: "n2", right: "n5" },
+                  { id: "n2", value: 2, left: "n3", right: "n4" },
+                  { id: "n3", value: 4 },
+                  { id: "n4", value: 5 },
+                  { id: "n5", value: 3 },
+                ],
+                root: "n1",
+              },
+            },
+            {
+              id: "f3",
+              kind: "tree",
+              caption:
+                "One pass: return the subtree height for the parent and update a running best for the answer. Return value to the parent, update to the caller — the same traversal computes both.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 1, left: "n2", right: "n5" },
+                  { id: "n2", value: 2, left: "n3", right: "n4" },
+                  { id: "n3", value: 4 },
+                  { id: "n4", value: 5 },
+                  { id: "n5", value: 3 },
+                ],
+                root: "n1",
+              },
+            },
+          ],
         },
         {
           kind: "code",
