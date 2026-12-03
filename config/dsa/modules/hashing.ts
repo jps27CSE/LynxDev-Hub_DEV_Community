@@ -82,6 +82,32 @@ export const hashingModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "Hash to a bucket, then look there",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Polynomial hash: h = (h*31 + code) mod m; for 'abc' with m = 10, the key ends in bucket 4.",
+              state: {
+                kind: "array",
+                values: [7, 5, 4],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Hash table: turn the key into a bucket index, store the value there, and look there; the bucket is found in constant expected time.",
+              state: {
+                kind: "array",
+                values: [4, 2, 9, 1],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Polynomial string hash vs a sum of codes",
           language: "javascript",
@@ -208,6 +234,32 @@ console.log(hash("abc", 10));`,
             <p>Deletion is the classic bug. Setting a slot to empty truncates the probe chain, so a key inserted after a collision becomes unreachable. Tombstones fix lookups but accumulate; when tombstones dominate, the table must be rebuilt.</p>
             <p>Finally, resizing is a latency spike. A million-entry table that doubles at 0.7 load rehashes 700,000 keys in one operation. Incremental rehashing — migrate a few buckets per operation — is how real systems hide that pause.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Chaining and linear probing",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Chaining: m = 5, h(k) = k mod 5; keys 12, 17, 22, 7 all map to bucket 2, so one chain of length 4.",
+              state: {
+                kind: "array",
+                values: [2, 2, 2, 2],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Open addressing, linear probing: insert 12 -> slot 5, 17 -> slot 3, 22 -> slot 1, 19 -> slot 6 (5 occupied, probe forward), 26 -> slot 0 (5 and 6 occupied, probe forward).",
+              state: {
+                kind: "array",
+                values: [5, 3, 1, 6, 0],
+              },
+            },
+          ],
         },
         {
           kind: "code",
@@ -394,6 +446,22 @@ console.log(hash("abc", 10));`,
           `,
         },
         {
+          kind: "visual",
+          title: "Hash set semantics",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Hash set: two-sum, dedupe and intersection all reduce to bucket lookups, giving O(n) expected instead of an O(n^2) comparison scan.",
+              state: {
+                kind: "array",
+                values: [2, 1, 3, 1],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Two-sum, dedupe, and intersection",
           language: "javascript",
@@ -516,6 +584,32 @@ function intersection(a, b) {
             <p>The failures are about what counts as "the same key". Unicode normalisation: <code>"é"</code> as U+00E9 and as U+0065 U+0301 are visually identical and compare unequal, so a frequency map sees two keys. Case folding: <code>"The"</code> and <code>"the"</code> are different keys unless you normalise case first. Whitespace and punctuation are part of the key unless you strip them.</p>
             <p>The majority algorithm fails silently when the verification pass is omitted. The anagram signature fails silently when the encoding is ambiguous. Both produce a wrong answer with no error, which is why the tests in this lesson include a no-majority input and two strings that a separator-free count encoding would merge.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Majority vote and anagram grouping",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Frequency patterns: the majority element appears more than n/2 times; Boyer-Moore finds it in one pass with one counter.",
+              state: {
+                kind: "array",
+                values: [2, 1, 1, 3, 3, 5, 9],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Anagram grouping: count each character's occurrences and use the count vector as the group key, so anagrams share a group.",
+              state: {
+                kind: "array",
+                values: [2, 1, 2, 3, 2],
+              },
+            },
+          ],
         },
         {
           kind: "code",

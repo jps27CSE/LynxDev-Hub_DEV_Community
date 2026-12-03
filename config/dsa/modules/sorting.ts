@@ -87,6 +87,33 @@ export const sortingModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "Insertion sort: shifts equal inversions",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Insertion sort: sorted prefix [5]; key 2 is smaller, so shift 5 right -> [2,5,4,6,1,3].",
+              state: {
+                kind: "array",
+                values: [5, 2, 4, 6, 1, 3],
+                highlight: [0],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Insertion sort: each iteration shifts only the larger elements, so the number of shifts equals the number of inversions; the sorted prefix grows to cover the array.",
+              state: {
+                kind: "array",
+                values: [1, 2, 3, 4, 5, 6],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Insertion sort and inversion count",
           language: "javascript",
@@ -211,6 +238,32 @@ function countInversions(arr) {
             <p>Choose merge sort when you need stability, when the data is a linked list, when you are sorting externally, or when you need a guaranteed <code>n log n</code> bound regardless of input order. Choose quicksort when you need in-place operation and average speed on arrays. Choose a linear sort when the keys are bounded integers — the next lessons cover both.</p>
             <p>The merge step itself is the reusable asset. “Merge two sorted arrays” is a one-pass <code>O(n + m)</code> operation, and “merge k sorted lists” is the same walk driven by a min-heap.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Divide and merge",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Merge sort: divide [5,2,4,6,1,3] into [5,2,4] and [6,1,3].",
+              state: {
+                kind: "array",
+                values: [5, 2, 4, 6, 1, 3],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Merge sort: walk the two sorted halves, take the smaller head, append; result [1,2,3,4,5,6].",
+              state: {
+                kind: "array",
+                values: [1, 2, 3, 4, 5, 6],
+              },
+            },
+          ],
         },
         {
           kind: "code",
@@ -347,6 +400,32 @@ function merge(a, b) {
           `,
         },
         {
+          kind: "visual",
+          title: "Quicksort: pivot into final position",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Quicksort: pick pivot 3, Lomuto partition -> [2,1,3,6,5,4]; pivot 3 lands in final position.",
+              state: {
+                kind: "array",
+                values: [2, 1, 3, 6, 5, 4],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Quicksort: recurse on the left and right partitions; the result is sorted.",
+              state: {
+                kind: "array",
+                values: [1, 2, 3, 4, 5, 6],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Quicksort (Lomuto partition)",
           language: "javascript",
@@ -470,6 +549,32 @@ function partition(arr, lo, hi) {
             <p>The constraints are strict. Counting sort needs a small integer range. Radix sort needs fixed-width digits and a stable per-digit sort. Bucket sort needs a distribution that is close to uniform. Strings work with radix if you handle variable length, but the implementation is more involved; arbitrary objects with no meaningful digit decomposition do not work at all.</p>
             <p>Where they break: a sparse 32-bit range blows up counting sort's memory; negative numbers need an offset or a sign split; a skewed distribution turns bucket sort quadratic; and a non-stable digit sort silently produces a wrong radix result. In JavaScript, <code>Array.prototype.sort</code> is comparison-based, so these algorithms are manual loops. Also avoid <code>Math.max(...arr)</code> on very large arrays — the spread becomes an argument list and can overflow the call stack; scan with a loop instead.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Counting sort: count, prefix-sum, expand",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Counting sort: count occurrences of [4,2,2,8,3,3,1], prefix-sum, expand -> [1,2,2,3,3,4,8].",
+              state: {
+                kind: "array",
+                values: [4, 2, 2, 8, 3, 3, 1],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Counting sort: O(n + k) - no comparisons, just counts and placement; negatives handled by an offset.",
+              state: {
+                kind: "array",
+                values: [1, 2, 2, 3, 3, 4, 8],
+              },
+            },
+          ],
         },
         {
           kind: "code",

@@ -77,6 +77,42 @@ export const twoPointersAndSlidingWindowModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "Container with the most water",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Two pointers at l=0 and r=8 on [1,8,6,2,5,4,8,3,7]: width 8, height min(1,7)=1, area 8.",
+              state: {
+                kind: "array",
+                values: [1, 8, 6, 2, 5, 4, 8, 3, 7],
+                pointers: [
+                  { index: 0, label: "l", color: "#22c55e" },
+                  { index: 8, label: "r", color: "#ef4444" },
+                ],
+                range: [0, 8],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Move the smaller pointer: l=0 is 1, r=8 is 7, so move l to 1 and shrink the width, raising the height bound.",
+              state: {
+                kind: "array",
+                values: [1, 8, 6, 2, 5, 4, 8, 3, 7],
+                pointers: [
+                  { index: 1, label: "l", color: "#22c55e" },
+                  { index: 8, label: "r", color: "#ef4444" },
+                ],
+                range: [1, 8],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Sorted pair sum and container with most water",
           language: "javascript",
@@ -398,6 +434,34 @@ console.log(lengthOfLongestSubstring("abcabcbb")); // 3`,
             <p>The deque failure is using values instead of indices. Without indices there is no way to tell whether the front has left the window, and the maximum goes stale. The second deque failure is popping the front only when <code>front &lt; left</code> computed from a separately tracked left, instead of the formula <code>front ≤ i − k</code>; both are correct if maintained, but the formula removes a variable that can drift.</p>
             <p>The exactly-K failure is applying the subtraction to a non-monotone constraint. It works for "distinct values" because adding an element can only keep or increase the distinct count. It does not work for "sum in a range" with negative values, where adding an element can move the sum in either direction.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Minimum window and sliding-window maximum",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Sliding window: window [0,3] holds values at indices 0..3; expand r until the window property breaks, then shrink l.",
+              state: {
+                kind: "array",
+                values: [1, 3, -1, 5, 9, 2, 6, 5, 3, 4],
+                range: [0, 3],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Sliding window: when the property fails, move l forward; when it holds again, record the window and expand r.",
+              state: {
+                kind: "array",
+                values: [1, 3, -1, 5, 9, 2, 6, 5, 3, 4],
+                range: [1, 4],
+              },
+            },
+          ],
         },
         {
           kind: "code",

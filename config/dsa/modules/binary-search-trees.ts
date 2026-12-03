@@ -66,6 +66,50 @@ export const binarySearchTreesModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "BST validity through an allowed interval",
+          frames: [
+            {
+              id: "f1",
+              kind: "tree",
+              caption:
+                "Counterexample 10(5(null,12),15): the child-only check passes (5<10, 12>5) but 12 sits in 10's left subtree and 12 > 10, so the range check rejects it via interval (5,10).",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 10, left: "n2", right: "n3" },
+                  { id: "n2", value: 5, left: "n4", right: "n5" },
+                  { id: "n3", value: 15 },
+                  { id: "n4", value: 12 },
+                ],
+                root: "n1",
+                highlight: ["n1", "n2", "n5"],
+              },
+            },
+            {
+              id: "f2",
+              kind: "tree",
+              caption:
+                "Valid tree 8(3(1,6),10(null,14)): root 8 gets (-inf, +inf); each left child narrows the upper bound, each right child narrows the lower; all values fit.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 8, left: "n2", right: "n3" },
+                  { id: "n2", value: 3, left: "n4", right: "n5" },
+                  { id: "n3", value: 10, left: "n6", right: "n7" },
+                  { id: "n4", value: 1 },
+                  { id: "n5", value: 6, left: "n8", right: "n9" },
+                  { id: "n6", value: 14 },
+                  { id: "n8", value: 4 },
+                  { id: "n9", value: 7 },
+                ],
+                root: "n1",
+                highlight: ["n1"],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Validate BST with a range",
           language: "javascript",
@@ -241,6 +285,53 @@ console.log(isValidBST(tree([2, 1, 3]))); // true`,
             <p>The pointer bugs are specific. Forgetting to return the new subtree root from a recursive insert detaches the inserted node. Deleting a two-child node by copying the successor's value but forgetting to delete the successor duplicates it. Deleting a one-child node by returning the node itself instead of its child leaves a self-reference or loses the child. Deleting the root without updating the caller's reference leaves the old root reachable.</p>
             <p>The structural bug is assuming balance. A test suite that inserts random keys will usually pass; a production feed of increasing ids will produce a linked list and a stack overflow. If the workload is adversarial or sorted, use a balanced tree or a hash map, and state which operation needs order — a hash map gives <code>O(1)</code> lookup but no range queries or sorted iteration, which is the trade the BST is making.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "BST insert and delete paths",
+          frames: [
+            {
+              id: "f1",
+              kind: "tree",
+              caption:
+                "Insert 5 into 8(3(1,6),10(null,14)): 5 < 8 -> left; 5 > 3 -> right to 6; 5 < 6 -> left to 4; 5 > 4 -> attach 5 as 4's right child.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 8, left: "n2", right: "n3" },
+                  { id: "n2", value: 3, left: "n4", right: "n5" },
+                  { id: "n3", value: 10, left: "n6", right: "n13" },
+                  { id: "n4", value: 1 },
+                  { id: "n5", value: 6, left: "n8", right: "n9" },
+                  { id: "n8", value: 4 },
+                  { id: "n9", value: 7 },
+                  { id: "n13", value: 14 },
+                ],
+                root: "n1",
+              },
+            },
+            {
+              id: "f2",
+              kind: "tree",
+              caption:
+                "Insert done: 5 became 4's right child, so the subtree is 8(3(1,6(4,5,7)),10(null,14)). Insert order decides the shape, and sorted inserts degrade to a chain.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 8, left: "n2", right: "n3" },
+                  { id: "n2", value: 3, left: "n4", right: "n5" },
+                  { id: "n3", value: 10, left: "n6", right: "n13" },
+                  { id: "n4", value: 1 },
+                  { id: "n5", value: 6, left: "n8", right: "n9" },
+                  { id: "n8", value: 4, right: "n10" },
+                  { id: "n9", value: 7 },
+                  { id: "n10", value: 5 },
+                  { id: "n13", value: 14 },
+                ],
+                root: "n1",
+              },
+            },
+          ],
         },
         {
           kind: "code",
@@ -494,6 +585,56 @@ console.log(inorder(insert(root, 5)));`,
             <p>The failures are boundary and state bugs. A <code>k</code> of 0 or greater than <code>n</code> must be rejected or return null; silently returning the last value hides the caller's error. The LCA comparison must be inclusive when one target equals the node, or the loop walks past the answer. The range sum must use <code>&lt;</code> and <code>&gt;</code> consistently with the interval's inclusivity; an off-by-one at the boundary drops or double-counts a value. And the iterative in-order walk must push the entire left spine before popping, or it visits the root before its left subtree.</p>
             <p>The structural failure is the same as everywhere in this module: an unbalanced tree. If the input is sorted, the "BST" is a linked list and every <code>O(h)</code> claim becomes <code>O(n)</code>. The algorithm is right; the shape is the problem.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "In-order walk answers kth smallest",
+          frames: [
+            {
+              id: "f1",
+              kind: "tree",
+              caption:
+                "In-order visits left, node, right — on 6(2(0,4(3,5)),8(7,9)) that is 0, 2, 3, 4, 5, 6, 7, 8, 9.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 6, left: "n2", right: "n3" },
+                  { id: "n2", value: 2, left: "n4", right: "n5" },
+                  { id: "n3", value: 8, left: "n6", right: "n7" },
+                  { id: "n4", value: 0 },
+                  { id: "n5", value: 4, left: "n9", right: "n10" },
+                  { id: "n6", value: 7 },
+                  { id: "n7", value: 9 },
+                  { id: "n9", value: 3 },
+                  { id: "n10", value: 5 },
+                ],
+                root: "n1",
+                highlight: ["n4"],
+              },
+            },
+            {
+              id: "f2",
+              kind: "tree",
+              caption:
+                "k = 3: the third value visited is 3, so the kth smallest is 3 — no array built, just counted pops.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n1", value: 6, left: "n2", right: "n3" },
+                  { id: "n2", value: 2, left: "n4", right: "n5" },
+                  { id: "n3", value: 8, left: "n6", right: "n7" },
+                  { id: "n4", value: 0 },
+                  { id: "n5", value: 4, left: "n9", right: "n10" },
+                  { id: "n6", value: 7 },
+                  { id: "n7", value: 9 },
+                  { id: "n9", value: 3 },
+                  { id: "n10", value: 5 },
+                ],
+                root: "n1",
+                highlight: ["n9"],
+              },
+            },
+          ],
         },
         {
           kind: "code",

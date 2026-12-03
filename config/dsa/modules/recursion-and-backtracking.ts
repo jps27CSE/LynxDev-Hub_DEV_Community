@@ -75,6 +75,23 @@ export const recursionAndBacktrackingModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "Recursive call stack grows downward",
+          frames: [
+            {
+              id: "f1",
+              kind: "stack",
+              caption:
+                "Recursive sum(3) waits for sum(2), which waits for sum(1): the call stack grows with each pending frame and shrinks on the way out.",
+              state: {
+                kind: "stack",
+                values: [10, 20, 30],
+                highlight: 0,
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Recursive sum and subsets",
           language: "javascript",
@@ -206,6 +223,22 @@ console.log(subsets([1, 2, 3])); // [[], [1], [1,2], [1,2,3], [1,3], [2], [2,3],
             <p>Failure four: duplicate handling without sorting. The skip compares adjacent values, and unsorted input does not place equal values next to each other, so the skip fires unpredictably. Failure five: the permutation skip using <code>used[i − 1]</code> instead of <code>!used[i − 1]</code>, which inverts the rule and removes the valid orderings while keeping the duplicates.</p>
             <p>Failure six is assuming the result count. <code>subsets([])</code> is one result — the empty subset — not zero. <code>permute([])</code> is also one result, the empty permutation, depending on convention; the tests here pin it to one. An early return on empty input changes the contract, and downstream code that expects the empty case to be a result will silently drop it.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Permutation search tree",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Backtracking over permutations: pick each position in turn and recurse; [1,2,3] is one permutation of the choices explored in order.",
+              state: {
+                kind: "array",
+                values: [1, 2, 3],
+              },
+            },
+          ],
         },
         {
           kind: "code",
@@ -370,6 +403,23 @@ console.log(permuteUnique([1, 1, 2])); // [[1,1,2],[1,2,1],[2,1,1]]`,
             <p>Failure three: advancing the start index in combination sum, which forbids reuse. Failure four: breaking without sorting, which prunes a branch that might still contain a solution. Failure five: a base case that records when <code>remaining ≤ 0</code> instead of <code>=== 0</code>, which records negative remainders as if they were exact hits.</p>
             <p>Failure six: assuming the first solution found is the only one. N-Queens with <code>n = 4</code> has two solutions, and a function that returns after the first is answering a different question. The count and the enumeration must be separate decisions, and the tests pin the count for exactly this reason.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Backtracking decision stack",
+          frames: [
+            {
+              id: "f1",
+              kind: "stack",
+              caption:
+                "Backtracking: push the candidate onto the decision stack, recurse, then pop on failure — the stack of choices is what the algorithm walks.",
+              state: {
+                kind: "stack",
+                values: [2, 3, 6, 7],
+                highlight: 0,
+              },
+            },
+          ],
         },
         {
           kind: "code",

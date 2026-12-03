@@ -447,6 +447,34 @@ console.log(q.dequeue()); // 1`,
           `,
         },
         {
+          kind: "visual",
+          title: "Next greater element with a monotonic stack",
+          frames: [
+            {
+              id: "f1",
+              kind: "stack",
+              caption:
+                "Push day 0 (73). The stack holds unresolved days, strictly decreasing from bottom to top.",
+              state: {
+                kind: "stack",
+                values: [73],
+                highlight: 0,
+              },
+            },
+            {
+              id: "f2",
+              kind: "stack",
+              caption:
+                "Day 1 is 74 > 73, so pop 73 and answer day 0 with 1. Push 74. Stack [74].",
+              state: {
+                kind: "stack",
+                values: [74],
+                highlight: 0,
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Next greater element, and days until warmer",
           language: "javascript",
@@ -589,6 +617,34 @@ console.log(nextGreater([4, 5, 2, 10])); // [5, 10, 10, -1]`,
             <p>Other failure modes: forgetting to refresh on <code>get</code>; forgetting to refresh on an existing-key <code>put</code>; evicting before inserting when capacity is 1, which drops the entry that was just written; and sharing one cache object across concurrent requests without a lock, where two evictions can race and leave the list and the map disagreeing.</p>
             <p>In an interview, state the invariant first, then the two structures, then the four pointer operations, then the edge cases. The code is short; the reasoning is what is being graded.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "LRU cache: recency list in one pass",
+          frames: [
+            {
+              id: "f1",
+              kind: "stack",
+              caption:
+                "put(1,1) -> recency list [1]. The stack holds keys in recency order, most recent at the front.",
+              state: {
+                kind: "stack",
+                values: [1],
+                highlight: 0,
+              },
+            },
+            {
+              id: "f2",
+              kind: "stack",
+              caption:
+                "put(2,2) -> list [2,1], 2 most recent; get(1) refreshes node 1 to the front -> [1,2].",
+              state: {
+                kind: "stack",
+                values: [2, 1],
+                highlight: 0,
+              },
+            },
+          ],
         },
         {
           kind: "code",

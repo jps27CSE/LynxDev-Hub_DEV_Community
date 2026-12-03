@@ -75,6 +75,34 @@ export const heapsModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "The array is the tree",
+          frames: [
+            {
+              id: "f1",
+              kind: "heap",
+              caption:
+                "A min-heap is one array: index 0 holds 1 and its children hold 3 and 2, both larger, so the root is the minimum.",
+              state: {
+                kind: "heap",
+                values: [1, 3, 2, 7, 4, 5, 8],
+                highlight: [0],
+              },
+            },
+            {
+              id: "f2",
+              kind: "heap",
+              caption:
+                "Insert 0: sift-up swaps it past 7, past 3, past 1, and it lands at the root — at most one swap per level.",
+              state: {
+                kind: "heap",
+                values: [0, 1, 2, 3, 4, 5, 8, 7],
+                highlight: [0],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Min heap (array)",
           language: "javascript",
@@ -252,6 +280,34 @@ console.log(h.peek()); // 1`,
           `,
         },
         {
+          kind: "visual",
+          title: "Build a heap from an unsorted array",
+          frames: [
+            {
+              id: "f1",
+              kind: "heap",
+              caption:
+                "Start: an arbitrary array — the root is not the minimum yet, so finding the earliest deadline is a scan.",
+              state: {
+                kind: "heap",
+                values: [4, 10, 3, 5, 1],
+                highlight: [0],
+              },
+            },
+            {
+              id: "f2",
+              kind: "heap",
+              caption:
+                "Sift-down from the last parent pulls the smallest value to the root; the heap property now holds, in linear time.",
+              state: {
+                kind: "heap",
+                values: [1, 4, 3, 5, 10],
+                highlight: [0],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Build heap and heap sort",
           language: "javascript",
@@ -412,6 +468,33 @@ console.log(buildHeap([4, 10, 3, 5, 1])); // [1, 4, 3, 5, 10]`,
             <p>The third is an off-by-one in the final answer: the root of a size-<code>k</code> min-heap is the kth largest, not the largest. Returning <code>heap[0]</code> when the caller asked for the maximum returns the wrong value; the maximum is the largest element in the heap, which is not at a fixed index. For \"kth largest\" the root is right; for \"the k largest, sorted\" the heap must be drained, which costs <code>O(k log k)</code> and loses the streaming property.</p>
             <p>The fourth is the median invariant. Pushing directly into whichever heap looks appropriate, without the rebalancing moves, lets the sizes drift and the roots stop being the middle pair. The sizes must be checked after every insert, and the cross-heap ordering must be restored before the sizes are compared.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Bounded min-heap for the K largest",
+          frames: [
+            {
+              id: "f1",
+              kind: "heap",
+              caption:
+                "K = 2, stream [3, 1]: the heap holds the two largest seen, smallest (1) at the root.",
+              state: { kind: "heap", values: [1, 3], highlight: [0] },
+            },
+            {
+              id: "f2",
+              kind: "heap",
+              caption:
+                "Insert 4: push, then pop the min — the heap becomes [3, 4], holding the two largest so far.",
+              state: { kind: "heap", values: [3, 4], highlight: [0] },
+            },
+            {
+              id: "f3",
+              kind: "heap",
+              caption:
+                "Insert 5: push, then pop the min (3) — the heap becomes [4, 5].",
+              state: { kind: "heap", values: [4, 5], highlight: [0] },
+            },
+          ],
         },
         {
           kind: "code",
