@@ -77,6 +77,33 @@ export const greedyModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "The reach scan",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "One integer, reach = 0; at index 0 the range is 2, so reach becomes 2.",
+              state: { kind: "array", values: [2, 3, 1, 1, 4], highlight: [0] },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "At index 1, within reach, the range is 3, so reach becomes max(2, 4) = 4; the scan skips ahead.",
+              state: { kind: "array", values: [2, 3, 1, 1, 4], highlight: [1] },
+            },
+            {
+              id: "f3",
+              kind: "array",
+              caption:
+                "At index 4, 4 <= reach 4 — the final station is reachable. Answer: true.",
+              state: { kind: "array", values: [2, 3, 1, 1, 4], highlight: [4] },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Jump game and fewest jumps",
           language: "javascript",
@@ -221,6 +248,23 @@ console.log(jumpGameII([2, 3, 1, 1, 4])); // 2`,
             <p>The fourth is the sweep tie rule. With <code>+1</code> before <code>-1</code> at the same timestamp, every shared endpoint looks like an overlap, and a schedule that needs one room reports two. The fifth is mutating the caller's array with <code>sort</code>; if the caller reuses the original order, it is gone. Copy before sorting when the input is borrowed.</p>
             <p>The sixth is applying the greedy rule to weighted intervals. The counterexample is small enough to fit in a sentence, which is exactly why an interviewer will ask for it. The seventh is assuming the greedy count identifies a unique schedule; it does not, and tests that compare sets instead of sizes will fail on valid ties.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Earliest finish accepts the short intervals",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Sorted by finish, accept the short intervals and drop the long one: ends 2, 3, 3, 4.",
+              state: {
+                kind: "array",
+                values: [2, 3, 3, 4],
+                highlight: [0, 1, 3],
+              },
+            },
+          ],
         },
         {
           kind: "code",
@@ -383,6 +427,34 @@ console.log(minMeetingRooms([[0, 30], [5, 10], [15, 20]])); // 2`,
             <p>For Huffman, the first failure is merging the two largest or merging the smallest with an arbitrary other node. The second is re-sorting instead of using a heap, which is correct but slow. The third is decoding with a code table that is not prefix-free — for example assigning codes by frequency rank rather than by tree path — which makes the stream ambiguous.</p>
             <p>The fourth is the single-symbol case, where a zero-length code is tempting and wrong. The fifth is forgetting that the decoder needs the tree or the frequency table; the compressed payload alone cannot be decoded. The sixth is assuming Huffman is optimal for every compression problem. It is optimal for prefix codes on a known table, and that is the claim to state.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Huffman merges the two smallest",
+          frames: [
+            {
+              id: "f1",
+              kind: "heap",
+              caption:
+                "Huffman starts with frequencies 5, 9, 12, 13, 16, 45; the first merge takes the two smallest, 5 and 9.",
+              state: {
+                kind: "heap",
+                values: [5, 9, 12, 13, 16, 45],
+                highlight: [0, 1],
+              },
+            },
+            {
+              id: "f2",
+              kind: "heap",
+              caption:
+                "Merge 12 and 13 into 25, then 14 and 16 into 30; keep merging the two smallest until one node remains.",
+              state: {
+                kind: "heap",
+                values: [14, 12, 13, 16, 45],
+                highlight: [1, 2],
+              },
+            },
+          ],
         },
         {
           kind: "code",

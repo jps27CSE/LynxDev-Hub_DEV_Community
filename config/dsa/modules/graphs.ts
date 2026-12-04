@@ -253,6 +253,93 @@ console.log(edgeCount([[1], [0, 2], [1]])); // 2`,
           `,
         },
         {
+          kind: "visual",
+          title: "BFS explores in rings",
+          frames: [
+            {
+              id: "f1",
+              kind: "graph",
+              caption:
+                "BFS starts at node 0; its neighbours 1 and 2 are the first ring, at distance 1.",
+              state: {
+                kind: "graph",
+                nodes: [
+                  { id: "0", label: "0" },
+                  { id: "1", label: "1" },
+                  { id: "2", label: "2" },
+                  { id: "3", label: "3" },
+                  { id: "4", label: "4" },
+                  { id: "5", label: "5" },
+                ],
+                edges: [
+                  { from: "0", to: "1" },
+                  { from: "0", to: "2" },
+                  { from: "1", to: "3" },
+                  { from: "1", to: "4" },
+                  { from: "2", to: "4" },
+                  { from: "3", to: "5" },
+                  { from: "4", to: "5" },
+                ],
+                highlightNodes: ["0"],
+              },
+            },
+            {
+              id: "f2",
+              kind: "graph",
+              caption:
+                "The first ring finishes; 3 and 4 are now at distance 2, discovered from 1.",
+              state: {
+                kind: "graph",
+                nodes: [
+                  { id: "0", label: "0" },
+                  { id: "1", label: "1" },
+                  { id: "2", label: "2" },
+                  { id: "3", label: "3" },
+                  { id: "4", label: "4" },
+                  { id: "5", label: "5" },
+                ],
+                edges: [
+                  { from: "0", to: "1" },
+                  { from: "0", to: "2" },
+                  { from: "1", to: "3" },
+                  { from: "1", to: "4" },
+                  { from: "2", to: "4" },
+                  { from: "3", to: "5" },
+                  { from: "4", to: "5" },
+                ],
+                highlightNodes: ["3", "4"],
+              },
+            },
+            {
+              id: "f3",
+              kind: "graph",
+              caption:
+                "The last ring: 5 is at distance 3 from the source; BFS has now visited every node.",
+              state: {
+                kind: "graph",
+                nodes: [
+                  { id: "0", label: "0" },
+                  { id: "1", label: "1" },
+                  { id: "2", label: "2" },
+                  { id: "3", label: "3" },
+                  { id: "4", label: "4" },
+                  { id: "5", label: "5" },
+                ],
+                edges: [
+                  { from: "0", to: "1" },
+                  { from: "0", to: "2" },
+                  { from: "1", to: "3" },
+                  { from: "1", to: "4" },
+                  { from: "2", to: "4" },
+                  { from: "3", to: "5" },
+                  { from: "4", to: "5" },
+                ],
+                highlightNodes: ["5"],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "BFS distances and topological sort",
           language: "javascript",
@@ -406,6 +493,90 @@ console.log(topologicalSort(4, [[0, 1], [0, 2], [1, 3], [2, 3]])); // [0,1,2,3]`
           `,
         },
         {
+          kind: "visual",
+          title: "Dijkstra settles the closest node",
+          frames: [
+            {
+              id: "f1",
+              kind: "graph",
+              caption:
+                "dist = [0, ∞, ∞, ∞, ∞]; settle 0 and relax its outgoing edges: d1 = 4, d2 = 1.",
+              state: {
+                kind: "graph",
+                nodes: [
+                  { id: "0", label: "0" },
+                  { id: "1", label: "1" },
+                  { id: "2", label: "2" },
+                  { id: "3", label: "3" },
+                  { id: "4", label: "4" },
+                ],
+                edges: [
+                  { from: "0", to: "1", weight: 4, directed: true },
+                  { from: "0", to: "2", weight: 1, directed: true },
+                  { from: "2", to: "1", weight: 2, directed: true },
+                  { from: "1", to: "3", weight: 1, directed: true },
+                  { from: "2", to: "3", weight: 5, directed: true },
+                  { from: "3", to: "4", weight: 3, directed: true },
+                ],
+                highlightNodes: ["0"],
+                highlightEdges: ["0->1", "0->2"],
+              },
+            },
+            {
+              id: "f2",
+              kind: "graph",
+              caption:
+                "The smallest unsettled is 2 at distance 1; settle it and relax: 1 improves to 3, 3 to 6.",
+              state: {
+                kind: "graph",
+                nodes: [
+                  { id: "0", label: "0" },
+                  { id: "1", label: "1" },
+                  { id: "2", label: "2" },
+                  { id: "3", label: "3" },
+                  { id: "4", label: "4" },
+                ],
+                edges: [
+                  { from: "0", to: "1", weight: 4, directed: true },
+                  { from: "0", to: "2", weight: 1, directed: true },
+                  { from: "2", to: "1", weight: 2, directed: true },
+                  { from: "1", to: "3", weight: 1, directed: true },
+                  { from: "2", to: "3", weight: 5, directed: true },
+                  { from: "3", to: "4", weight: 3, directed: true },
+                ],
+                highlightNodes: ["2"],
+                highlightEdges: ["2->1", "2->3"],
+              },
+            },
+            {
+              id: "f3",
+              kind: "graph",
+              caption:
+                "Settle 3 at distance 4 and relax 4 to 7; final distances [0, 3, 1, 4, 7].",
+              state: {
+                kind: "graph",
+                nodes: [
+                  { id: "0", label: "0" },
+                  { id: "1", label: "1" },
+                  { id: "2", label: "2" },
+                  { id: "3", label: "3" },
+                  { id: "4", label: "4" },
+                ],
+                edges: [
+                  { from: "0", to: "1", weight: 4, directed: true },
+                  { from: "0", to: "2", weight: 1, directed: true },
+                  { from: "2", to: "1", weight: 2, directed: true },
+                  { from: "1", to: "3", weight: 1, directed: true },
+                  { from: "2", to: "3", weight: 5, directed: true },
+                  { from: "3", to: "4", weight: 3, directed: true },
+                ],
+                highlightNodes: ["3"],
+                highlightEdges: ["3->4"],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Dijkstra with an array scan",
           language: "javascript",
@@ -541,6 +712,58 @@ console.log(dijkstra(5, [[0, 1, 4], [0, 2, 1], [2, 1, 2], [1, 3, 1], [2, 3, 5], 
             <p>The fourth is sorting with the default comparator. JavaScript's default sort converts numbers to strings, so <code>10</code> sorts before <code>2</code>; an edge-weight sort without <code>(a, b) =&gt; a - b</code> silently produces a non-minimal tree. The fifth is stopping at <code>V</code> edges instead of <code>V - 1</code>, or not checking the count at all, which turns a cycle into an accepted edge and inflates the total.</p>
             <p>The sixth is indexing. Kruskal receives edges as node ids; if the ids are one-based and the parent array is zero-based, the last node indexes out of bounds and the union silently does nothing. The seventh is assuming the MST is unique. It is not when weights tie, and a test that compares edge lists rather than totals will fail on a valid alternative.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Kruskal adds the cheapest safe edge",
+          frames: [
+            {
+              id: "f1",
+              kind: "graph",
+              caption:
+                "Sorted by weight, take 0-1 (1) and 1-2 (2); components merge. Edge 0-2 now closes a cycle and is skipped.",
+              state: {
+                kind: "graph",
+                nodes: [
+                  { id: "0", label: "0" },
+                  { id: "1", label: "1" },
+                  { id: "2", label: "2" },
+                  { id: "3", label: "3" },
+                ],
+                edges: [
+                  { from: "0", to: "1", weight: 1 },
+                  { from: "1", to: "2", weight: 2 },
+                  { from: "0", to: "2", weight: 3 },
+                  { from: "2", to: "3", weight: 4 },
+                  { from: "1", to: "3", weight: 5 },
+                ],
+                highlightEdges: ["0->1", "1->2"],
+              },
+            },
+            {
+              id: "f2",
+              kind: "graph",
+              caption:
+                "Take 2-3 (4); edges 0-2 and 1-3 now close cycles and are skipped. The tree total is 7.",
+              state: {
+                kind: "graph",
+                nodes: [
+                  { id: "0", label: "0" },
+                  { id: "1", label: "1" },
+                  { id: "2", label: "2" },
+                  { id: "3", label: "3" },
+                ],
+                edges: [
+                  { from: "0", to: "1", weight: 1 },
+                  { from: "1", to: "2", weight: 2 },
+                  { from: "0", to: "2", weight: 3 },
+                  { from: "2", to: "3", weight: 4 },
+                  { from: "1", to: "3", weight: 5 },
+                ],
+                highlightEdges: ["0->1", "1->2", "2->3"],
+              },
+            },
+          ],
         },
         {
           kind: "code",
