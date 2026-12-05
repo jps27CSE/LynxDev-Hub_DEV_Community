@@ -126,9 +126,13 @@ so the skip judgment is made per cluster during authoring, not silently applied.
 - Modify: `.agent/plans/29-dsa-content-depth.md` (slice log entry)
 - Modify: `.agent/feature-tracker.md` (row 7.1)
 
-- [ ] **Step 1: Full gate run** — `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run check:dsa`, `npm run format:check`
-- [ ] **Step 2: Render-check authored lessons** via the CDP harness at 375 px and 1600 px (no overflow, frames advance, TOC fine)
+- [x] **Step 1: Full gate run** — `npx tsc --noEmit`, `npm test`, `npm run build`, `npm run check:dsa`, `npm run format:check`
+- [ ] **Step 2: Render-check authored lessons** via the CDP harness at 375 px and 1600 px (no overflow, frames advance, TOC fine) — attempted via in-app browser against `npm run dev`; `/dsa/*` lesson routes redirect to `/sign-in` without an authenticated session, so the signed-in render check could not run from this session and remains with the user
 - [ ] **Step 3: Update plan + tracker**
+
+### Task 7 status — 2026-12-05
+
+Full gate run on the final Task 6 tree: `tsc --noEmit` clean, `npm test` 752 pass, `npm run build` clean, `npm run check:dsa` all passed (59/59 depth), `npm run format:check` green. Render check via in-app browser attempted; blocked at auth. Plan + tracker updates in flight.
 
 ---
 

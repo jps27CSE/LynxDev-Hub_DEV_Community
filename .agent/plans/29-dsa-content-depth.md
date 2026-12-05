@@ -16,6 +16,12 @@ slice 6 committed (`ac22b81`). **Slice 7 implemented 2026-12-01** — 9 lessons,
 **59 of 59**, and the depth ratchet is retired: the floor is now unconditional
 (§3.2). Uncommitted pending manual test. **Content pass complete.**
 
+The step-through-visuals pass (plan `2026-12-02-dsa-visuals.md`, tasks 1–6)
+added `visual` sections to the authored lessons **on top of** this content pass;
+the visuals Task 7 verification sweep ran the full gate suite green on
+2026-12-05 (tsc, tests, build, check:dsa, format:check). The signed-in render
+check remains with the user.
+
 **Builds on:** `.agent/plans/26-dsa-module.md` (routes, schema, engine, visual
 player). This plan changes content, one content-rule gate, and the word-count
 helpers. It does not change routes, the database, the visual player or the UI.
