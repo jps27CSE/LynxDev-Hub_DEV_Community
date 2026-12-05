@@ -78,6 +78,33 @@ export const advancedTopicsModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "Kernighan counts set bits",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "x = 13 (binary 1101); clear the lowest set bit with x & (x - 1) and get 12.",
+              state: { kind: "array", values: [13], highlight: [0] },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Kernighan: 13 & 12 = 12, 12 & 11 = 8, 8 & 7 = 0 — one op per set bit, not per bit position.",
+              state: { kind: "array", values: [13], highlight: [0] },
+            },
+            {
+              id: "f3",
+              kind: "array",
+              caption:
+                "Isolate the lowest set bit with x & -x: 13 & -13 = 4, the 2^2 bit itself.",
+              state: { kind: "array", values: [13], highlight: [0] },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Popcount, the unique element, and powers of two",
           language: "javascript",
@@ -216,6 +243,58 @@ console.log(countBits(13), singleNumber([4, 1, 2, 1, 2]), isPowerOfTwo(16)); // 
             <p>The fourth is forgetting to recompute ancestors after an update, which leaves the tree consistent at the leaf and stale everywhere above. The fifth is running out of the <code>4n</code> array: a tree sized <code>2n</code> is enough for some layouts and not others, and the overflow is silent in JavaScript because out-of-range writes extend the array. The sixth is recursion depth — logarithmic, so safe — but a build written with a non-halving split is not.</p>
             <p>The seventh is numeric. Sums of large arrays can exceed <code>2^53</code> in JavaScript, and bitwise index arithmetic is limited to 32 bits, so an array of more than two billion elements needs a different index strategy. The eighth is mutation: a Fenwick built once and then updated with absolute values instead of deltas silently accumulates the difference.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Segment tree decomposes a query",
+          frames: [
+            {
+              id: "f1",
+              kind: "tree",
+              caption:
+                "Build: root covers [0, 4] with sum 15; left child [0, 2] holds 8, right child [3, 4] holds 7; leaves hold the array values.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n0", value: 15, left: "n1", right: "n2" },
+                  { id: "n1", value: 8, left: "n3", right: "n4" },
+                  { id: "n2", value: 7, left: "n5", right: "n6" },
+                  { id: "n3", value: 3, left: "n7", right: "n8" },
+                  { id: "n4", value: 5 },
+                  { id: "n5", value: 3, left: "n9", right: "n10" },
+                  { id: "n6", value: 4 },
+                  { id: "n7", value: 2 },
+                  { id: "n8", value: 1 },
+                  { id: "n9", value: 3 },
+                  { id: "n10", value: 4 },
+                ],
+                root: "n0",
+              },
+            },
+            {
+              id: "f2",
+              kind: "tree",
+              caption:
+                "Query [1, 3]: descend from the root, split at the midpoint, combine the covered children; leaves 1, 2 and 3 sum to 9.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n0", value: 15, left: "n1", right: "n2" },
+                  { id: "n1", value: 8, left: "n3", right: "n4" },
+                  { id: "n2", value: 7, left: "n5", right: "n6" },
+                  { id: "n3", value: 3, left: "n7", right: "n8" },
+                  { id: "n4", value: 5 },
+                  { id: "n5", value: 3, left: "n9", right: "n10" },
+                  { id: "n6", value: 4 },
+                  { id: "n7", value: 2 },
+                  { id: "n8", value: 1 },
+                  { id: "n9", value: 3 },
+                  { id: "n10", value: 4 },
+                ],
+                root: "n0",
+              },
+            },
+          ],
         },
         {
           kind: "code",
@@ -461,6 +540,34 @@ console.log(f.range(0, 4)); // 4`,
             <p>The fourth is hash collisions without verification, which report matches that are not there. The fifth is hash overflow, which reports misses that are. The sixth is Unicode: JavaScript string indices are UTF-16 code units, so a pattern containing an emoji is two units long by <code>length</code> and one code point long by iteration. Choose the unit at the boundary and keep it.</p>
             <p>The seventh is modifying the text while scanning, which invalidates the indices. The eighth is assuming KMP is always faster: for short patterns and random text, the naive scan's constant factor wins, and the prefix function is pure overhead. Measure before replacing a correct simple loop.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "The prefix function drives the search",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Naive scan compares from every alignment; KMP's prefix function realigns the pattern at the previous failure.",
+              state: {
+                kind: "array",
+                values: ["a", "a", "b", "a", "a", "a", "b"],
+                highlight: [6],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Prefix function for 'aabaaab': pi = [0, 1, 0, 1, 2, 2, 3] — the longest border of each prefix.",
+              state: {
+                kind: "array",
+                values: [0, 1, 0, 1, 2, 2, 3],
+                highlight: [6],
+              },
+            },
+          ],
         },
         {
           kind: "code",

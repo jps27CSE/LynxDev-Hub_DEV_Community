@@ -72,6 +72,49 @@ export const triesModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "The trie walk",
+          frames: [
+            {
+              id: "f1",
+              kind: "tree",
+              caption:
+                "Insert 'apple': root to a, p, p, l, e — each edge adds one character and the last node is the word.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n0", value: "" },
+                  { id: "n1", value: "a", right: "n2" },
+                  { id: "n2", value: "p", right: "n3" },
+                  { id: "n3", value: "p", right: "n4" },
+                  { id: "n4", value: "l", right: "n5" },
+                  { id: "n5", value: "e" },
+                ],
+                root: "n0",
+              },
+            },
+            {
+              id: "f2",
+              kind: "tree",
+              caption:
+                "Search 'ap': walk to the node, then stop; because no word ends there, 'ap' is a prefix and not a word.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n0", value: "" },
+                  { id: "n1", value: "a", right: "n2" },
+                  { id: "n2", value: "p", right: "n3" },
+                  { id: "n3", value: "p", right: "n4" },
+                  { id: "n4", value: "l", right: "n5" },
+                  { id: "n5", value: "e" },
+                ],
+                root: "n0",
+                highlight: ["n2"],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Insert, search, prefix, and prefix count",
           language: "javascript",
@@ -281,6 +324,55 @@ console.log(t.search("app"), t.startsWith("app"), t.countPrefix("ap")); // true 
             <p>The fourth is pruning a node that is still a prefix of a longer word. Remove only leaves, and only after their word has been recorded. The fifth is recursion depth on a long path; a 10,000-cell snake overflows the stack, so the iterative form is safer at that size. The sixth is the board's shape: an empty board, a ragged board, or a one-row board all need the bounds check to run before the index.</p>
             <p>The seventh is assuming the output order. DFS order depends on the board and the child iteration order, so tests should sort the result or compare sets. The eighth is a dictionary word longer than the board has cells, which can never match; the trie walk terminates when the DFS cannot extend, but the word remains in the trie unless the build filters it.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "One trie, one board search",
+          frames: [
+            {
+              id: "f1",
+              kind: "tree",
+              caption:
+                "Insert ['ball', 'area'] into the trie: the root fans out to b and a, and every word is a path from there.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n0", value: "" },
+                  { id: "n1", value: "b", right: "n2" },
+                  { id: "n2", value: "a", right: "n3" },
+                  { id: "n3", value: "l", right: "n4" },
+                  { id: "n4", value: "l" },
+                  { id: "n5", value: "a", right: "n6" },
+                  { id: "n6", value: "r", right: "n7" },
+                  { id: "n7", value: "e", right: "n8" },
+                  { id: "n8", value: "a" },
+                ],
+                root: "n0",
+              },
+            },
+            {
+              id: "f2",
+              kind: "tree",
+              caption:
+                "Word Search II runs one board DFS over this trie; the first hit wins and the trie serves many words from one structure.",
+              state: {
+                kind: "tree",
+                nodes: [
+                  { id: "n0", value: "", left: "n1", right: "n5" },
+                  { id: "n1", value: "b", right: "n2" },
+                  { id: "n2", value: "a", right: "n3" },
+                  { id: "n3", value: "l", right: "n4" },
+                  { id: "n4", value: "l" },
+                  { id: "n5", value: "a", right: "n6" },
+                  { id: "n6", value: "r", right: "n7" },
+                  { id: "n7", value: "e", right: "n8" },
+                  { id: "n8", value: "a" },
+                ],
+                root: "n0",
+                highlight: ["n4"],
+              },
+            },
+          ],
         },
         {
           kind: "code",

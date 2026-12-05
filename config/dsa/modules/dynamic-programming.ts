@@ -78,6 +78,34 @@ export const dynamicProgrammingModule: DsaModule = {
           `,
         },
         {
+          kind: "visual",
+          title: "From recursion tree to memo table",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Memoization stores one answer per subproblem, so fib(10) = 34 + 21 = 55 with each state computed once, not recomputed per path.",
+              state: {
+                kind: "array",
+                values: [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55],
+                highlight: [10],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "Base cases fib(0) = 0 and fib(1) = 1; the recurrence builds the rest in dependency order.",
+              state: {
+                kind: "array",
+                values: [0, 1, 1, 2, 3, 5, 8, 13, 21, 34, 55],
+                highlight: [0],
+              },
+            },
+          ],
+        },
+        {
           kind: "code",
           title: "Memoized Fibonacci and coin change",
           language: "javascript",
@@ -211,6 +239,26 @@ console.log(coinChange([1, 3, 4], 6)); // 2`,
             <p>The fourth is assuming values are non-negative. House robber with a negative value should skip that house; a recurrence that always adds it returns less than the optimum. The fifth is mutating the input array while iterating it, which changes the problem mid-solve. The sixth is returning the last dp cell when the answer is the maximum over all cells — true for house robber, false for LIS.</p>
             <p>The seventh is confusing the length with the sequence. If the caller needs the indices, the DP must record a predecessor, and the space bound changes. Ask which one the contract promises before choosing the table.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "House robber in one dimension",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "dp[0] = nums[0]; the rolling form keeps only the last two houses, which is the proof the state is one-dimensional.",
+              state: { kind: "array", values: [2, 7, 9, 3, 1], highlight: [0] },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "dp[4] = max(dp[3], dp[2] + nums[4]) = max(11, 11 + 1) = 12 — rob houses 0, 2 and 4.",
+              state: { kind: "array", values: [2, 7, 9, 3, 1], highlight: [4] },
+            },
+          ],
         },
         {
           kind: "code",
@@ -350,6 +398,34 @@ console.log(lengthOfLIS([10, 9, 2, 5, 3, 7, 101, 18])); // 4`,
             <p>The third is the rolling direction, as above. The fourth is empty input: an empty string has LCS zero with anything, but code that indexes <code>a[0]</code> throws before the table is built. The fifth is reconstruction on a rolled table — the values are gone, so the path cannot be recovered.</p>
             <p>The sixth is treating the answer as the last cell when the problem asks for a maximum anywhere in the table. LCS and unique paths end at the last cell; longest palindromic substring and maximum square do not. Read the contract, not the loop bound.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "Grid DP counts routes",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "3x3 grid: first row and column are all 1, so the interior sums give dp[2][2] = 6 — C(4, 2) routes.",
+              state: {
+                kind: "array",
+                values: [1, 1, 1, 1, 2, 3, 1, 3, 6],
+                highlight: [8],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "dp[1][1] = dp[0][1] + dp[1][0] = 1 + 1 = 2 — the first interior cell is two straight routes.",
+              state: {
+                kind: "array",
+                values: [1, 1, 1, 1, 2, 3, 1, 3, 6],
+                highlight: [4],
+              },
+            },
+          ],
         },
         {
           kind: "code",
@@ -515,6 +591,34 @@ console.log(longestCommonSubsequence("ABC", "AC")); // 2`,
             <p>The fourth is negative values. The standard recurrence assumes taking an item never hurts; with negative values the optimal answer may skip items, which the max still handles, but an initialisation of <code>-Infinity</code> versus 0 changes which states are considered reachable. Decide whether "no items" is a valid solution before choosing the sentinel.</p>
             <p>The fifth is reconstruction from the rolled array, which no longer contains the information. The sixth is assuming the answer is unique: ties between equal-value subsets are common, and a test that compares sets rather than totals will flake. Assert the value, or define a tie-break.</p>
           `,
+        },
+        {
+          kind: "visual",
+          title: "The one-row table for 0/1 knapsack",
+          frames: [
+            {
+              id: "f1",
+              kind: "array",
+              caption:
+                "Final table over capacity: dp[7] = 9, the best value for a hold of capacity 7 — crates of weight 3 and 4.",
+              state: {
+                kind: "array",
+                values: [0, 1, 1, 4, 5, 7, 8, 9],
+                highlight: [7],
+              },
+            },
+            {
+              id: "f2",
+              kind: "array",
+              caption:
+                "At capacity 3 the best is 4, the weight-3 crate alone; taking it plus the weight-4 crate gives 9 at capacity 7.",
+              state: {
+                kind: "array",
+                values: [0, 1, 1, 4, 5, 7, 8, 9],
+                highlight: [3],
+              },
+            },
+          ],
         },
         {
           kind: "code",
