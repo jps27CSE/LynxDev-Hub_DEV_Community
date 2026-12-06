@@ -39,7 +39,7 @@ const features: Feature[] = [
   {
     title: "DSA Problems",
     description:
-      "Practice 220+ DSA problems — beginner drills to LeetCode classics — statement and editor side by side, mark solved as you go.",
+      "18 modules from arrays to dynamic programming — 59 deep-dive lessons with worked traces and step-through animations, runnable code and build tasks. Practice 220+ problems, statement and editor side by side.",
     icon: BrainCircuit,
     accent: "text-amber-400",
     glow: "bg-amber-400/10 shadow-[0_0_20px_rgba(251,191,36,0.2)]",

@@ -39,7 +39,7 @@ const platformPoints: {
   },
   {
     icon: BrainCircuit,
-    text: "220+ DSA problems — beginner drills to LeetCode classics",
+    text: "18-module DSA path — deep-dive lessons, step-through animations, build tasks",
     accent: "text-amber-400",
   },
   {
@@ -80,9 +80,10 @@ export default function SignInPage() {
           </h1>
 
           <p className="mt-6 text-lg text-slate-400 max-w-md leading-relaxed">
-            Interactive courses, step-by-step roadmaps, 220+ DSA problems,
-            interview prep, and hands-on system design — handcrafted, zero-cost,
-            and built for engineers who want to ship.
+            Interactive courses, step-by-step roadmaps, an 18-module DSA path
+            with deep-dive lessons and step-through animations, interview prep,
+            and hands-on system design — handcrafted, zero-cost, and built for
+            engineers who want to ship.
           </p>
 
           <ul className="mt-9 space-y-3.5">
