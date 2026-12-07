@@ -1,0 +1,313 @@
+/**
+ * @file
+ *
+ * Untrusted-input gate for CV data (plan `30-cv-builder.md` §2 D1a, D9).
+ *
+ * Two sources feed this module: browser `localStorage` and a user-imported
+ * `.json` file. Neither is trusted — the stored value can be hand-edited,
+ * corrupted, written by an older/newer build, or replaced with a hostile
+ * payload. Nothing else in the app should `JSON.parse` CV data; it crosses
+ * this gate and comes out as either a typed {@link CvData} or a documented
+ * failure.
+ *
+ * Guarantees (all pinned by `tests/cv-serialize.test.ts`):
+ * - `parseCvPayload` never throws, for any input (including `null`, malformed
+ *   JSON, wrong shapes, and multi-megabyte strings).
+ * - A string larger than {@link MAX_PAYLOAD_CHARS} is rejected before
+ *   `JSON.parse`, so an oversized payload is not parsed just to be thrown away.
+ * - A `version` greater than {@link CV_STORAGE_VERSION} is refused rather than
+ *   best-effort parsed. A newer version may have moved or reinterpreted fields;
+ *   silently mangling a CV is worse than refusing it.
+ * - Unknown keys are stripped (Zod's default object behaviour) so hostile or
+ *   stale fields never reach the renderer or storage.
+ * - Invalid input is reported with a field path and an expectation, never the
+ *   offending value — a CV is PII and these messages can surface in logs/UI.
+ * - For experience/projects, `current: true` forces `end: null`. The "Present"
+ *   checkbox is the source of truth; a stale end must not print beside it.
+ * - No string is trimmed or truncated. Over-long input is rejected rather than
+ *   silently shortened, because a truncated bullet is data loss the user cannot
+ *   see.
+ *
+ * This module is pure (no DOM, no localStorage, no DB) so the gate is testable
+ * under `node:test` without a browser.
+ */
+
+import { z } from "zod";
+
+import { CV_LIMITS, type CvData } from "../../config/cv/types";
+import { isValidMonth } from "./dates";
+
+/** Current on-disk envelope version. Bump only with a migration path. */
+export const CV_STORAGE_VERSION = 1;
+
+/**
+ * Hard cap on the raw payload size, checked before `JSON.parse`. 256 KB is far
+ * above any real CV (a dense one- or two-page CV is a few KB as JSON) but small
+ * enough that a pasted/dragged multi-megabyte file is refused cheaply.
+ */
+export const MAX_PAYLOAD_CHARS = 256 * 1024;
+
+export type CvPayload = {
+  version: number;
+  updatedAt: string;
+  data: CvData;
+};
+
+export type CvParseFailure =
+  | "empty"
+  | "too-large"
+  | "corrupt"
+  | "unsupported-version"
+  | "invalid";
+
+export type CvParseResult =
+  | { ok: true; data: CvData; migrated: boolean; updatedAt: string | null }
+  | { ok: false; reason: CvParseFailure; message: string };
+
+const emptyContact = (): CvData["contact"] => ({
+  fullName: "",
+  headline: "",
+  email: "",
+  phone: "",
+  location: "",
+  website: "",
+  linkedin: "",
+  github: "",
+});
+
+/** A blank CV that is valid by construction. Used as the editor's initial state. */
+export function createEmptyCv(): CvData {
+  return {
+    contact: emptyContact(),
+    summary: "",
+    skills: [],
+    experience: [],
+    projects: [],
+    education: [],
+    extras: [],
+  };
+}
+
+/** Wraps a CV in the versioned on-disk envelope. */
+export function createPayload(data: CvData, updatedAt?: string): CvPayload {
+  return {
+    version: CV_STORAGE_VERSION,
+    updatedAt: updatedAt ?? new Date().toISOString(),
+    data,
+  };
+}
+
+/** Serialises a CV to the versioned JSON string written to storage/export. */
+export function serializeCv(data: CvData, updatedAt?: string): string {
+  return JSON.stringify(createPayload(data, updatedAt));
+}
+
+// ---------------------------------------------------------------------------
+// Schema (the single source of truth for validation)
+// ---------------------------------------------------------------------------
+
+const shortText = (max: number) => z.string().max(max);
+const monthString = z
+  .string()
+  .refine(isValidMonth, { message: "must be a YYYY-MM month (e.g. 2024-03)" });
+const optionalMonth = z
+  .string()
+  .refine(isValidMonth, { message: "must be a YYYY-MM month (e.g. 2024-03)" })
+  .nullable();
+
+const contactSchema = z.object({
+  fullName: shortText(CV_LIMITS.fullName),
+  headline: shortText(CV_LIMITS.headline),
+  email: shortText(CV_LIMITS.email),
+  phone: shortText(CV_LIMITS.line),
+  location: shortText(CV_LIMITS.line),
+  website: shortText(CV_LIMITS.url),
+  linkedin: shortText(CV_LIMITS.url),
+  github: shortText(CV_LIMITS.url),
+});
+
+const skillGroupSchema = z.object({
+  group: shortText(CV_LIMITS.groupLabel),
+  items: z
+    .array(shortText(CV_LIMITS.skillItem))
+    .max(CV_LIMITS.maxSkillsPerGroup),
+});
+
+const experienceSchema = z
+  .object({
+    company: shortText(CV_LIMITS.line),
+    role: shortText(CV_LIMITS.line),
+    location: shortText(CV_LIMITS.line),
+    start: monthString,
+    end: optionalMonth,
+    current: z.boolean(),
+    bullets: z.array(shortText(CV_LIMITS.bullet)).max(CV_LIMITS.maxBullets),
+  })
+  .transform((entry) => (entry.current ? { ...entry, end: null } : entry));
+
+const projectSchema = z
+  .object({
+    name: shortText(CV_LIMITS.line),
+    link: shortText(CV_LIMITS.url),
+    tech: z
+      .array(shortText(CV_LIMITS.skillItem))
+      .max(CV_LIMITS.maxSkillsPerGroup),
+    start: optionalMonth,
+    end: optionalMonth,
+    current: z.boolean(),
+    bullets: z.array(shortText(CV_LIMITS.bullet)).max(CV_LIMITS.maxBullets),
+  })
+  .transform((entry) => (entry.current ? { ...entry, end: null } : entry));
+
+const educationSchema = z.object({
+  institution: shortText(CV_LIMITS.line),
+  degree: shortText(CV_LIMITS.line),
+  location: shortText(CV_LIMITS.line),
+  start: optionalMonth,
+  end: optionalMonth,
+  details: shortText(CV_LIMITS.details),
+});
+
+const extraGroupSchema = z.object({
+  label: shortText(CV_LIMITS.groupLabel),
+  items: z.array(shortText(CV_LIMITS.line)).max(CV_LIMITS.maxExtraItems),
+});
+
+const cvDataSchema: z.ZodType<CvData> = z.object({
+  contact: contactSchema,
+  summary: shortText(CV_LIMITS.summary),
+  skills: z.array(skillGroupSchema).max(CV_LIMITS.maxSkillGroups),
+  experience: z.array(experienceSchema).max(CV_LIMITS.maxEntries),
+  projects: z.array(projectSchema).max(CV_LIMITS.maxEntries),
+  education: z.array(educationSchema).max(CV_LIMITS.maxEntries),
+  extras: z.array(extraGroupSchema).max(CV_LIMITS.maxExtraGroups),
+});
+
+const envelopeSchema = z.object({
+  version: z.number().int(),
+  updatedAt: z.string(),
+  data: z.unknown(),
+});
+
+// ---------------------------------------------------------------------------
+// Parsing
+// ---------------------------------------------------------------------------
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function formatIssues(issues: z.ZodIssue[]): string {
+  // Format path + message only. Never include `issue.input` / received values —
+  // a CV carries PII and this message can be logged or shown in the UI.
+  return issues
+    .map((issue) => {
+      const path = issue.path.length > 0 ? issue.path.join(".") : "cv";
+      return `${path}: ${issue.message}`;
+    })
+    .join("; ");
+}
+
+function invalidResult(issues: z.ZodIssue[]): CvParseResult {
+  return {
+    ok: false,
+    reason: "invalid",
+    message: formatIssues(issues),
+  };
+}
+
+/**
+ * Parse and validate a raw CV payload string.
+ *
+ * Never throws. Accepts the current versioned envelope, or a bare legacy
+ * `CvData` object (pre-versioning) which is validated and flagged as migrated.
+ */
+export function parseCvPayload(raw: string | null): CvParseResult {
+  try {
+    if (raw === null || raw.trim() === "") {
+      return { ok: false, reason: "empty", message: "No saved CV was found." };
+    }
+
+    // Size gate before parsing: a huge string must not be JSON-parsed just to
+    // be rejected.
+    if (raw.length > MAX_PAYLOAD_CHARS) {
+      return {
+        ok: false,
+        reason: "too-large",
+        message: `The CV file is too large (max ${MAX_PAYLOAD_CHARS} characters).`,
+      };
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return {
+        ok: false,
+        reason: "corrupt",
+        message: "The CV data is not valid JSON.",
+      };
+    }
+
+    if (!isRecord(parsed)) {
+      return {
+        ok: false,
+        reason: "corrupt",
+        message: "The CV data must be a JSON object.",
+      };
+    }
+
+    // An envelope is identified by a numeric `version` field. Anything else is
+    // treated as a bare (legacy) CvData object.
+    if (typeof parsed.version === "number") {
+      // Refuse future versions. A newer build may have moved or reinterpreted
+      // fields; best-effort parsing would silently mangle the CV.
+      if (parsed.version > CV_STORAGE_VERSION) {
+        return {
+          ok: false,
+          reason: "unsupported-version",
+          message: `This CV was saved by a newer version of LynxDev (version ${parsed.version}) and cannot be opened here.`,
+        };
+      }
+      if (parsed.version < CV_STORAGE_VERSION) {
+        return {
+          ok: false,
+          reason: "unsupported-version",
+          message: `This CV uses an unsupported version (${parsed.version}).`,
+        };
+      }
+
+      const env = envelopeSchema.safeParse(parsed);
+      if (!env.success) return invalidResult(env.error.issues);
+
+      const dataResult = cvDataSchema.safeParse(env.data.data);
+      if (!dataResult.success) return invalidResult(dataResult.error.issues);
+
+      return {
+        ok: true,
+        data: dataResult.data,
+        migrated: false,
+        updatedAt: env.data.updatedAt,
+      };
+    }
+
+    // Legacy bare-CvData shape (no versioned envelope).
+    const dataResult = cvDataSchema.safeParse(parsed);
+    if (!dataResult.success) return invalidResult(dataResult.error.issues);
+
+    return {
+      ok: true,
+      data: dataResult.data,
+      migrated: true,
+      updatedAt: null,
+    };
+  } catch {
+    // Absolute last resort: this function must never throw, regardless of
+    // input or runtime surprises.
+    return {
+      ok: false,
+      reason: "corrupt",
+      message: "The CV data could not be read.",
+    };
+  }
+}

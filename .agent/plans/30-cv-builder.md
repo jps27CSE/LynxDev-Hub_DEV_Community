@@ -39,6 +39,8 @@ So the UI says **"ATS-safe"** and explains what that guarantees. It never implie
 
 ## 2. Design decisions and trade-offs
 
+**D1a — The Zod schema lives in `lib/cv/serialize.ts`, not `config/cv/types.ts`.** The repo rule is that `config/*/types.ts` is dependency-free so both Server and Client Components can import it without dragging a runtime into the bundle (`config/roadmaps/types.ts` opens with exactly that note). Zod is a runtime dependency. Consequence: `config/cv/types.ts` holds types, limits and the section union only; the untrusted-input gate sits one layer down, where it is actually called.
+
 **D1 — Sell ATS safety, not brand names.** Every template is single-column, text-only, standard headings. Rejected: decorative two-column templates, because the bad parse is *silent* — the user would only find out after an auto-rejection.
 
 **D2 — localStorage is the only data store.** No `cv` table, no API route.
@@ -73,17 +75,19 @@ So the UI says **"ATS-safe"** and explains what that guarantees. It never implie
 ```ts
 type CvData = {
   contact: { fullName: string; headline: string; email: string; phone: string;
-             location: string; website?: string; linkedin?: string; github?: string };
-  summary?: string;
+             location: string; website: string; linkedin: string; github: string };
+  summary: string;
   skills: { group: string; items: string[] }[];            // Languages / Frameworks / Tools
-  experience: CvEntry[];                                    // company, role, location, start, end|current, bullets[]
-  projects: CvProject[];                                    // name, tech[], link?, start?, end?, bullets[]
-  education: CvEducation[];                                 // institution, degree, location, start?, end?, details?
-  extras?: { label: string; items: string[] }[];            // awards, certifications, publications, open source
+  experience: CvEntry[];                                    // company, role, location, start, end|null, current, bullets[]
+  projects: CvProject[];                                    // name, link, tech[], start|null, end|null, current, bullets[]
+  education: CvEducation[];                                 // institution, degree, location, start|null, end|null, details
+  extras: { label: string; items: string[] }[];             // awards, certifications, publications, open source
 };
 ```
 
-Stored envelope: `{ version: 1, updatedAt: string, data: CvData }` under `lynxdev:cv:v1`. Versioned so a future multi-CV change migrates instead of discarding.
+**`""` means "absent"** for every optional text field — not `undefined`, not `null`. Imported and edited JSON must round-trip to an identical shape, and no renderer should branch on `undefined` vs `""`. `end` is `null` exactly when `current` is true (enforced by the schema for experience and projects; **not** applied to education, where `null` just means no end date).
+
+Stored envelope: `{ version: 1, updatedAt: string, data: CvData }` under `lynxdev:cv:v1`. Versioned so a future multi-CV change migrates instead of discarding. `lib/cv/serialize.ts` is the only module allowed to `JSON.parse` CV data; it rejects a payload over `MAX_PAYLOAD_CHARS` (256 KB) **before** parsing.
 
 ### Review rules (deterministic, `lib/cv/review.ts`)
 
@@ -119,10 +123,10 @@ All four: body 10–11 pt, 12–15 mm margins, no colour except a single accent 
 
 | File | Responsibility |
 |---|---|
-| `config/cv/types.ts` (new) | `CvData` + Zod schema + defaults, no runtime deps on db |
+| `config/cv/types.ts` (new) | `CvData` + limits + section union. **Dependency-free** — no Zod import (see §1.2) |
 | `config/cv/templates.ts` (new) | template registry: id, label, description, token object, section order |
 | `config/cv/example.ts` (new) | one coherent CS example CV ("load example") — also the review engine's clean fixture |
-| `lib/cv/serialize.ts` (new) | `parseCvPayload`, `migrateCvPayload`, `createEmptyCv`, JSON import/export shape |
+| `lib/cv/serialize.ts` (new) | Zod schema (untrusted-input gate), `parseCvPayload`, `migrateCvPayload`, `createEmptyCv`, JSON import/export shape |
 | `lib/cv/storage.ts` (new) | SSR-safe localStorage wrapper over serialize (roadmap-progress pattern) |
 | `lib/cv/dates.ts` (new) | `formatMonth`, `formatRange`, `compareMonths`, `isValidMonth` |
 | `lib/cv/review.ts` (new) | pure findings engine |
@@ -205,3 +209,27 @@ Sequential; each ends with a manual-test handoff. **No agent commits.**
 ## 7. Open questions
 
 None blocking. Deferred to a later plan if wanted: multiple named CVs (envelope already versioned for it), one-click PDF (`@react-pdf`), DOCX, and an AI rewrite pass that reuses the existing Mistral route pattern.
+
+---
+
+## 8. Task 1 record (implemented 2026-12-07)
+
+**Shipped, uncommitted:** `config/cv/types.ts` (136), `lib/cv/dates.ts` (114), `lib/cv/serialize.ts` (313), `tests/cv-dates.test.ts` (252), `tests/cv-serialize.test.ts` (638).
+
+**Deviations from §2, each now the record:**
+1. **Zod lives in `lib/cv/serialize.ts`, not `config/cv/types.ts`** (D1a). Reason: `config/*/types.ts` is dependency-free in this repo; Zod is a runtime. §2 and §3 updated.
+2. **Optional text is required-empty-string, not optional** — `""` means absent. One shape for imported and edited data; no `undefined` branch in any renderer.
+3. **`CV_LIMITS` exists** (not in the original plan): one `as const` table of max lengths and array sizes, shared by the schema and (later) the editor. `maxSkillGroups` / `maxExtraGroups` were added after the first pass, which bounded items *within* a group but not the number of groups.
+4. **`MAX_PAYLOAD_CHARS = 256 * 1024` gated before `JSON.parse`.** Not just for memory: an oversized string should not be parsed to discover it is oversized.
+5. **Any numeric `version` that is not the current one is refused**, including older numbers. There is no v0 envelope to migrate — the only older shape is the bare `CvData` object, which is accepted and flagged `migrated: true`. Inventing a migration for a version that never shipped would be guessing.
+
+**Measured:** full suite **752 → 810** (127 suites, 6.8 s), `tsc --noEmit` exit 0, Prettier clean on all five files. Dates suite green under `TZ=America/Los_Angeles` and `TZ=Asia/Kolkata` (the in-process test documents intent; the `TZ=` run is the actual assertion).
+
+**Mutations observed red, restored byte-identically:**
+- remove the future-version refusal → `a future envelope version is refused…` fails (`true !== false`)
+- remove `current → end: null` → `current experience normalises a stale end date…` fails (`'2023-05' !== null`)
+- replace the month `refine` with `z.string()` (lead agent) → 2 failures, sha256 restored to the pre-mutation value
+
+**Removed by the lead agent during review:** an unused `parseCvData` helper in `serialize.ts` — dead code, and the repo standard is none.
+
+**Not proven by this task:** the document renderer and the print pipeline (Tasks 3 and 5); `parseCvPayload` validates shape, not whether an ATS can read the output. No `npm run build` was run — Task 1 changes no route or client import, so the build exercises nothing new; that gate belongs to Task 3.

@@ -1,0 +1,1046 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Build record 30 / Task 1 — CV Builder data layer</title>
+    <style>
+      :root {
+        --paper: #f3f0e7;
+        --paper-deep: #e7e2d3;
+        --ink: #16150f;
+        --ink-soft: #4a473c;
+        --ink-faint: #837d6d;
+        --rule: rgba(22, 21, 15, 0.22);
+        --rule-soft: rgba(22, 21, 15, 0.1);
+        --signal: #a8330f;
+        --pass: #1d5137;
+        --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo,
+          Consolas, "Liberation Mono", monospace;
+        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+          "Times New Roman", serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--paper);
+      }
+
+      body {
+        margin: 0;
+        color: var(--ink);
+        background-image:
+          linear-gradient(var(--rule-soft) 1px, transparent 1px),
+          linear-gradient(90deg, var(--rule-soft) 1px, transparent 1px);
+        background-size: 100% 28px, 28px 100%;
+        background-position: 0 0;
+        font-family: var(--serif);
+        font-size: 16.5px;
+        line-height: 1.62;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .sheet {
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 44px 40px 96px;
+      }
+
+      /* ---------- masthead ---------- */
+
+      .masthead {
+        border-top: 6px solid var(--ink);
+        border-bottom: 1px solid var(--ink);
+        padding: 22px 0 26px;
+      }
+
+      .eyebrow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: baseline;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+
+      .eyebrow .square {
+        width: 9px;
+        height: 9px;
+        background: var(--signal);
+        display: inline-block;
+        transform: translateY(1px);
+      }
+
+      h1 {
+        font-size: clamp(2.3rem, 5.4vw, 3.9rem);
+        line-height: 0.98;
+        letter-spacing: -0.022em;
+        font-weight: 600;
+        margin: 18px 0 10px;
+        text-wrap: balance;
+      }
+
+      h1 .thin {
+        display: block;
+        font-weight: 400;
+        font-style: italic;
+        color: var(--ink-soft);
+        font-size: 0.52em;
+        letter-spacing: -0.01em;
+        margin-top: 10px;
+      }
+
+      .lede {
+        max-width: 62ch;
+        font-size: 1.05rem;
+        margin: 0 0 22px;
+      }
+
+      .meta {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 1px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        margin-top: 24px;
+      }
+
+      .meta div {
+        background: var(--paper);
+        padding: 10px 12px;
+      }
+
+      .meta dt {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin: 0 0 3px;
+      }
+
+      .meta dd {
+        margin: 0;
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--ink);
+        word-break: break-word;
+      }
+
+      /* ---------- sections ---------- */
+
+      section {
+        display: grid;
+        grid-template-columns: 74px minmax(0, 1fr);
+        gap: 0 28px;
+        padding: 40px 0 8px;
+        border-bottom: 1px solid var(--rule);
+      }
+
+      section > * {
+        grid-column: 2;
+      }
+
+      section > .rail {
+        grid-column: 1;
+        grid-row: 1 / span 40;
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        padding-top: 6px;
+      }
+
+      section > .rail strong {
+        display: block;
+        font-family: var(--serif);
+        font-size: 2.9rem;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        font-weight: 400;
+        color: var(--ink);
+        margin-bottom: 8px;
+      }
+
+      h2 {
+        font-size: 1.42rem;
+        line-height: 1.2;
+        letter-spacing: -0.012em;
+        margin: 0 0 14px;
+        font-weight: 600;
+      }
+
+      h3 {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        margin: 30px 0 10px;
+        font-weight: 600;
+      }
+
+      p {
+        margin: 0 0 14px;
+      }
+
+      a {
+        color: var(--signal);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 2px;
+      }
+
+      ul,
+      ol {
+        margin: 0 0 16px;
+        padding-left: 20px;
+      }
+
+      li {
+        margin-bottom: 7px;
+      }
+
+      li::marker {
+        color: var(--ink-faint);
+      }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.86em;
+        background: var(--paper-deep);
+        padding: 1px 5px;
+        border-radius: 2px;
+      }
+
+      pre {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        background: var(--paper-deep);
+        border: 1px solid var(--rule);
+        padding: 16px 18px;
+        overflow-x: auto;
+        margin: 0 0 18px;
+        tab-size: 2;
+      }
+
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: inherit;
+      }
+
+      /* ---------- callout ---------- */
+
+      .callout {
+        border-left: 5px solid var(--signal);
+        background: var(--paper-deep);
+        padding: 16px 20px;
+        margin: 22px 0;
+      }
+
+      .callout .label {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--signal);
+        display: block;
+        margin-bottom: 6px;
+      }
+
+      .callout p:last-child {
+        margin-bottom: 0;
+      }
+
+      /* ---------- tables ---------- */
+
+      .table-wrap {
+        overflow-x: auto;
+        margin: 0 0 18px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        border-top: 1px solid var(--ink);
+        font-size: 0.92rem;
+      }
+
+      caption {
+        text-align: left;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        padding-bottom: 8px;
+      }
+
+      th {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        text-align: left;
+        font-weight: 600;
+        color: var(--ink-soft);
+        padding: 9px 12px 9px 0;
+        border-bottom: 1px solid var(--ink);
+        vertical-align: bottom;
+      }
+
+      td {
+        padding: 10px 12px 10px 0;
+        border-bottom: 1px solid var(--rule-soft);
+        vertical-align: top;
+      }
+
+      td.mono,
+      th.mono {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 1px solid var(--rule);
+      }
+
+      /* ---------- status ---------- */
+
+      .pass,
+      .note,
+      .warn {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .pass {
+        color: var(--pass);
+      }
+
+      .pass::before {
+        content: "▪ ";
+      }
+
+      .note {
+        color: var(--ink-soft);
+      }
+
+      .warn {
+        color: var(--signal);
+      }
+
+      /* ---------- decision grid ---------- */
+
+      .decisions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 1px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        margin-bottom: 20px;
+      }
+
+      .decision {
+        background: var(--paper);
+        padding: 16px 18px 14px;
+      }
+
+      .decision b {
+        display: block;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--signal);
+        margin-bottom: 6px;
+        font-weight: 600;
+      }
+
+      .decision h4 {
+        font-size: 1.02rem;
+        margin: 0 0 6px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+
+      .decision p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: var(--ink-soft);
+      }
+
+      /* ---------- footer ---------- */
+
+      footer {
+        margin-top: 44px;
+        padding-top: 18px;
+        border-top: 6px solid var(--ink);
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+
+      @media (max-width: 720px) {
+        .sheet {
+          padding: 26px 20px 64px;
+        }
+
+        section {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+
+        section > *,
+        section > .rail {
+          grid-column: 1;
+        }
+
+        section > .rail {
+          grid-row: auto;
+          padding: 0 0 8px;
+        }
+
+        section > .rail strong {
+          display: inline;
+          font-size: 1.1rem;
+          margin-right: 8px;
+          font-family: var(--mono);
+        }
+      }
+
+      @media print {
+        html,
+        body {
+          background: #fff;
+          background-image: none;
+        }
+
+        body {
+          font-size: 11pt;
+        }
+
+        .sheet {
+          max-width: none;
+          padding: 0;
+        }
+
+        section {
+          break-inside: avoid-page;
+        }
+
+        .decision,
+        tr,
+        .callout {
+          break-inside: avoid;
+        }
+
+        a {
+          color: inherit;
+          text-decoration: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .masthead,
+        section {
+          animation: settle 420ms ease-out both;
+        }
+
+        section:nth-of-type(2) {
+          animation-delay: 40ms;
+        }
+        section:nth-of-type(3) {
+          animation-delay: 70ms;
+        }
+        section:nth-of-type(4) {
+          animation-delay: 100ms;
+        }
+        section:nth-of-type(5) {
+          animation-delay: 130ms;
+        }
+
+        @keyframes settle {
+          from {
+            opacity: 0;
+            transform: translateY(6px);
+          }
+          to {
+            opacity: 1;
+            transform: none;
+          }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sheet">
+      <header class="masthead">
+        <div class="eyebrow">
+          <span class="square" aria-hidden="true"></span>
+          <span>LynxDEV · build record 30</span>
+          <span>task 01 / 08</span>
+          <span>2026-12-07</span>
+        </div>
+        <h1>
+          CV Builder — data layer
+          <span class="thin"
+            >Types that cannot drift, dates that cannot shift, and one gate
+            that trusts no input.</span
+          >
+        </h1>
+        <p class="lede">
+          Task 1 of the CV builder module: the model, the month primitives, and
+          the untrusted-input gate. No UI in this task — the deliverable is
+          behaviour that every later task can rely on.
+        </p>
+
+        <dl class="meta">
+          <div>
+            <dt>Plan</dt>
+            <dd>.agent/plans/30-cv-builder.md</dd>
+          </div>
+          <div>
+            <dt>Branch</dt>
+            <dd>feature/cv-builder</dd>
+          </div>
+          <div>
+            <dt>Status</dt>
+            <dd>uncommitted · awaiting manual test</dd>
+          </div>
+          <div>
+            <dt>Full suite</dt>
+            <dd><span class="pass">810 pass / 0 fail</span></dd>
+          </div>
+          <div>
+            <dt>Typecheck</dt>
+            <dd><span class="pass">exit 0</span></dd>
+          </div>
+          <div>
+            <dt>Format</dt>
+            <dd><span class="pass">clean · 5 files</span></dd>
+          </div>
+        </dl>
+      </header>
+
+      <!-- 01 -->
+      <section>
+        <div class="rail"><strong>01</strong>Brief</div>
+        <h2>What you asked for</h2>
+        <ul>
+          <li>
+            A module where a user can build a CV for software-engineering and
+            programming roles.
+          </li>
+          <li>
+            Templates HR can review easily — "the Google / Netflix accepted
+            template".
+          </li>
+          <li>
+            Easy customisation of the information, save as PDF, and persistence
+            in <code>localStorage</code> for later edits.
+          </li>
+        </ul>
+
+        <div class="callout">
+          <span class="label">The correction that shapes the module</span>
+          <p>
+            Neither Google nor Netflix publishes a CV template. Google publishes
+            <em>guidance</em> — one page, reverse-chronological, "Accomplished
+            [X] as measured by [Y] by doing [Z]". Netflix publishes nothing
+            about CVs. What "Google-accepted" actually means is
+            <strong>a resume an ATS can parse</strong>: Workday, Greenhouse,
+            Lever, iCIMS.
+          </p>
+          <p>
+            So the module sells <strong>ATS safety</strong> and explains it, and
+            never implies an endorsement we cannot defend. The failure mode we
+            are avoiding is specific: a template that looks impressive, parses
+            as scrambled text, and is silently rejected — the user would only
+            find out after being screened out.
+          </p>
+        </div>
+      </section>
+
+      <!-- 02 -->
+      <section>
+        <div class="rail"><strong>02</strong>Split</div>
+        <h2>How the task was divided</h2>
+        <p>
+          Three independent pieces, two of them genuinely parallel. The third
+          imports both, so it ran second — dispatching it alongside the others
+          would have been a race on files that did not exist yet.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Agent assignments</caption>
+            <thead>
+              <tr>
+                <th scope="col">Agent</th>
+                <th scope="col">Scope</th>
+                <th scope="col">Result</th>
+                <th scope="col">Evidence</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">1A</td>
+                <td>
+                  <code>config/cv/types.ts</code> — pure type model, limits,
+                  section union. No imports at all.
+                </td>
+                <td><span class="pass">done</span></td>
+                <td>tsc exit 0; flagged two missing group caps</td>
+              </tr>
+              <tr>
+                <td class="mono">1B</td>
+                <td>
+                  <code>lib/cv/dates.ts</code> +
+                  <code>tests/cv-dates.test.ts</code> — month formatting without
+                  a <code>Date</code>
+                </td>
+                <td><span class="pass">27 / 27</span></td>
+                <td>green in 3 timezones; 1 mutation observed red</td>
+              </tr>
+              <tr>
+                <td class="mono">1C</td>
+                <td>
+                  <code>lib/cv/serialize.ts</code> +
+                  <code>tests/cv-serialize.test.ts</code> — Zod gate, envelope,
+                  migration
+                </td>
+                <td><span class="pass">31 / 31</span></td>
+                <td>2 mutations observed red; sha restored</td>
+              </tr>
+              <tr>
+                <td class="mono">lead</td>
+                <td>
+                  Review, independent gates, a third mutation, dead-code removal
+                </td>
+                <td><span class="pass">810 / 810</span></td>
+                <td>re-ran every command; did not accept summaries as evidence</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 03 -->
+      <section>
+        <div class="rail"><strong>03</strong>Files</div>
+        <h2>What shipped</h2>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Five new files, 1,453 lines</caption>
+            <thead>
+              <tr>
+                <th scope="col">File</th>
+                <th scope="col" class="mono">Lines</th>
+                <th scope="col">Responsibility</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">config/cv/types.ts</td>
+                <td class="mono">136</td>
+                <td>
+                  <code>CvData</code>, the six section shapes,
+                  <code>CV_SECTIONS</code>, <code>CV_LIMITS</code>. Zero imports
+                  — safe for Client Components.
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">lib/cv/dates.ts</td>
+                <td class="mono">114</td>
+                <td>
+                  <code>isValidMonth</code>, <code>formatMonth</code>,
+                  <code>formatRange</code>, <code>compareMonths</code>. No
+                  <code>Date</code>, no <code>Intl</code>.
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">lib/cv/serialize.ts</td>
+                <td class="mono">313</td>
+                <td>
+                  The only module allowed to <code>JSON.parse</code> CV data:
+                  envelope, versioning, legacy migration, caps, normalisation.
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">tests/cv-dates.test.ts</td>
+                <td class="mono">252</td>
+                <td>27 assertions: month table, ranges, ordering, invalid input.</td>
+              </tr>
+              <tr>
+                <td class="mono">tests/cv-serialize.test.ts</td>
+                <td class="mono">638</td>
+                <td>
+                  31 tests: round-trip, caps, corruption, prototype pollution,
+                  version refusal, error-message privacy.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 04 -->
+      <section>
+        <div class="rail"><strong>04</strong>Contract</div>
+        <h2>The parts later tasks will bind to</h2>
+
+        <h3>Data</h3>
+        <pre><code>type CvData = {
+  contact: { fullName, headline, email, phone, location, website, linkedin, github }
+  summary: string
+  skills:     { group: string; items: string[] }[]
+  experience: { company, role, location, start, end|null, current, bullets[] }[]
+  projects:   { name, link, tech[], start|null, end|null, current, bullets[] }[]
+  education:  { institution, degree, location, start|null, end|null, details }[]
+  extras:     { label: string; items: string[] }[]
+}</code></pre>
+
+        <h3>Gate</h3>
+        <pre><code>parseCvPayload(raw: string | null): CvParseResult   // never throws
+
+type CvParseResult =
+  | { ok: true;  data: CvData; migrated: boolean; updatedAt: string | null }
+  | { ok: false; reason: "empty" | "too-large" | "corrupt"
+                        | "unsupported-version" | "invalid"; message: string }
+
+serializeCv(data: CvData, updatedAt?: string): string
+createEmptyCv(): CvData
+CV_STORAGE_VERSION = 1
+MAX_PAYLOAD_CHARS   = 262_144</code></pre>
+
+        <p>
+          Storage key <code>lynxdev:cv:v1</code> gives way to the envelope's own
+          version in Task 4; the key is not part of this task.
+        </p>
+      </section>
+
+      <!-- 05 -->
+      <section>
+        <div class="rail"><strong>05</strong>Choices</div>
+        <h2>Decisions worth reviewing</h2>
+
+        <div class="decisions">
+          <div class="decision">
+            <b>D1a</b>
+            <h4>Zod one layer down</h4>
+            <p>
+              The schema lives in <code>lib/cv/serialize.ts</code>, not
+              <code>config/cv/types.ts</code>. This repo keeps
+              <code>config/*/types.ts</code> dependency-free so client
+              components can import it; Zod is a runtime. The plan was amended
+              rather than the code bent to it.
+            </p>
+          </div>
+          <div class="decision">
+            <b>Shape</b>
+            <h4><code>""</code> means absent</h4>
+            <p>
+              Optional text is a required empty string, never
+              <code>undefined</code>. Imported and edited JSON round-trip to an
+              identical shape, and no renderer branches on two kinds of
+              nothing.
+            </p>
+          </div>
+          <div class="decision">
+            <b>D7</b>
+            <h4>No <code>Date</code>, ever</h4>
+            <p>
+              <code>new Date("2024-01")</code> is UTC midnight — it renders as
+              <em>Dec 2023</em> in Los Angeles. Month names come from a table;
+              ordering is string comparison. The suite is run under three
+              timezones because an in-process test cannot change <code>TZ</code>.
+            </p>
+          </div>
+          <div class="decision">
+            <b>Invariant</b>
+            <h4>“Present” beats a stale end date</h4>
+            <p>
+              <code>current: true</code> forces <code>end: null</code> instead
+              of rejecting the payload, so a half-edited CV stays savable and a
+              stale month never prints next to “Present”. Education is exempt:
+              there, <code>null</code> just means no end date.
+            </p>
+          </div>
+          <div class="decision">
+            <b>D9</b>
+            <h4>Reject, never silently fix</h4>
+            <p>
+              Over-long text is refused, not trimmed or truncated — a shortened
+              bullet is data loss the user cannot see. Unknown keys are stripped
+              before they can reach the renderer.
+            </p>
+          </div>
+          <div class="decision">
+            <b>Versioning</b>
+            <h4>Future versions are refused</h4>
+            <p>
+              A newer envelope is not best-effort parsed. A later build may have
+              moved fields, and silently mangling a CV is worse than telling the
+              user to update. The only older shape — a bare
+              <code>CvData</code> object — is accepted and flagged
+              <code>migrated</code>.
+            </p>
+          </div>
+          <div class="decision">
+            <b>Privacy</b>
+            <h4>Errors name the field, not the value</h4>
+            <p>
+              Validation messages carry a path and an expectation, never the
+              offending text. These strings can reach logs; a CV is PII. The
+              size gate runs before <code>JSON.parse</code>, so a multi-megabyte
+              string is refused without being parsed.
+            </p>
+          </div>
+          <div class="decision">
+            <b>Limits</b>
+            <h4>One table, shared</h4>
+            <p>
+              <code>CV_LIMITS</code> holds every max length and array size, so
+              the schema and the future editor cannot disagree. Two group-count
+              caps were added after review found nothing bounded the
+              <em>number</em> of skill or extra groups.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 06 -->
+      <section>
+        <div class="rail"><strong>06</strong>Evidence</div>
+        <h2>What was actually run</h2>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Gates, executed by the lead agent</caption>
+            <thead>
+              <tr>
+                <th scope="col">Command</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">npm test</td>
+                <td class="mono">
+                  <span class="pass">810 tests · 127 suites · 0 fail</span>
+                  <br /><span class="note">752 → 810 (+58)</span>
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">
+                  node --import tsx --test tests/cv-dates.test.ts
+                </td>
+                <td class="mono"><span class="pass">27 / 27</span></td>
+              </tr>
+              <tr>
+                <td class="mono">
+                  TZ=America/Los_Angeles … tests/cv-dates.test.ts
+                </td>
+                <td class="mono"><span class="pass">27 / 27</span></td>
+              </tr>
+              <tr>
+                <td class="mono">
+                  TZ=Asia/Kolkata … tests/cv-dates.test.ts
+                </td>
+                <td class="mono"><span class="pass">27 / 27</span></td>
+              </tr>
+              <tr>
+                <td class="mono">
+                  node --import tsx --test tests/cv-serialize.test.ts
+                </td>
+                <td class="mono"><span class="pass">31 / 31</span></td>
+              </tr>
+              <tr>
+                <td class="mono">npx tsc --noEmit</td>
+                <td class="mono"><span class="pass">exit 0</span></td>
+              </tr>
+              <tr>
+                <td class="mono">npx prettier --check &lt;5 files&gt;</td>
+                <td class="mono"><span class="pass">all clean</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Mutations — a suite that has never failed is not a gate</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>Each guard broken on purpose, then restored byte-identically</caption>
+            <thead>
+              <tr>
+                <th scope="col">Guard removed</th>
+                <th scope="col">Observed failure</th>
+                <th scope="col">Restored</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Future-version refusal</td>
+                <td class="mono">
+                  “a future envelope version is refused…”<br />
+                  <span class="note">true !== false</span>
+                </td>
+                <td><span class="pass">sha match</span></td>
+              </tr>
+              <tr>
+                <td><code>current → end: null</code></td>
+                <td class="mono">
+                  “current experience normalises a stale end date…”<br />
+                  <span class="note">'2023-05' !== null</span>
+                </td>
+                <td><span class="pass">sha match</span></td>
+              </tr>
+              <tr>
+                <td>Month <code>refine</code> → plain string</td>
+                <td class="mono">
+                  2 failures: partial month, impossible month
+                </td>
+                <td><span class="pass">sha match</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 07 -->
+      <section>
+        <div class="rail"><strong>07</strong>Review</div>
+        <h2>What the lead agent changed or caught</h2>
+
+        <ul>
+          <li>
+            <strong>Deleted dead code.</strong> <code>serialize.ts</code> shipped
+            an unused <code>parseCvData</code> helper. An unreferenced function
+            reads as a call site to the next person; the repo standard is none.
+          </li>
+          <li>
+            <strong>Closed a real hole in the limits.</strong> Items inside a
+            group were capped, the number of groups was not — a crafted import
+            could have sent thousands of groups. <code>maxSkillGroups</code> and
+            <code>maxExtraGroups</code> now bound it.
+          </li>
+          <li>
+            <strong>Re-ran everything.</strong> Every count above was executed
+            in this session, not copied from a subagent's summary. The third
+            mutation is mine, chosen to probe a guard neither agent mutated.
+          </li>
+          <li>
+            <strong>Confirmed an intentional non-behaviour.</strong>
+            <code>formatRange</code> prints reversed dates as given rather than
+            throwing. That is correct for a live preview being typed into; the
+            review engine (Task 2) is what reports it.
+          </li>
+        </ul>
+
+        <div class="callout">
+          <span class="label">What Task 1 does not prove</span>
+          <p>
+            No renderer, no print output, no route. The gate validates
+            <em>shape</em>, not whether an ATS can read the resulting PDF. No
+            <code>npm run build</code> was run: this task adds no route and no
+            client import, so the build would exercise nothing new. That gate
+            belongs to Task 3, when the page exists.
+          </p>
+        </div>
+      </section>
+
+      <!-- 08 -->
+      <section>
+        <div class="rail"><strong>08</strong>Next</div>
+        <h2>Still to build</h2>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Tasks 2–8 from the plan</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="mono">#</th>
+                <th scope="col">Task</th>
+                <th scope="col">First thing you can see</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">2</td>
+                <td>Review engine — 10 deterministic checks, pure and tested</td>
+                <td><span class="note">nothing yet</span></td>
+              </tr>
+              <tr>
+                <td class="mono">3</td>
+                <td>Template registry, renderer, <code>/cv-builder</code> shell</td>
+                <td><span class="warn">a real page</span></td>
+              </tr>
+              <tr>
+                <td class="mono">4</td>
+                <td>Editor, live preview, autosave</td>
+                <td>editing</td>
+              </tr>
+              <tr>
+                <td class="mono">5</td>
+                <td>Print pipeline — A4/Letter, breaks, no app chrome</td>
+                <td>a printed PDF</td>
+              </tr>
+              <tr>
+                <td class="mono">6</td>
+                <td>Review panel UI with jump-to-field</td>
+                <td>findings</td>
+              </tr>
+              <tr>
+                <td class="mono">7</td>
+                <td>JSON export/import, reset, load example</td>
+                <td>a backup file</td>
+              </tr>
+              <tr>
+                <td class="mono">8</td>
+                <td>Sidebar, metadata, records, feature diagram</td>
+                <td>navigation</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Verify this yourself</h3>
+        <pre><code>npm test
+node --import tsx --test tests/cv-serialize.test.ts
+TZ=America/Los_Angeles node --import tsx --test tests/cv-dates.test.ts
+
+git status --short   # 5 new files, nothing committed</code></pre>
+        <p>
+          There is nothing to click yet. The honest way to read this task is:
+          the model and its guards are in place, and every claim above has a
+          command behind it.
+        </p>
+      </section>
+
+      <footer>
+        <span>LynxDEV · 30-cv-builder · task 01</span>
+        <span>uncommitted — your test, your commit</span>
+      </footer>
+    </main>
+  </body>
+</html>
