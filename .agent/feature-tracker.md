@@ -51,6 +51,7 @@
 | 4.5 | Notifications | Pending | Low | Comment replies, reminders |
 | 4.6 | Admin tools | Done | Low | Control panel at `/admin` — Overview, Feedback (`.agent/plans/12-admin-module.md`), Users (`.agent/plans/13-admin-users-section.md`). Env allowlist auth via `lib/admin-auth.ts` (`ADMIN_EMAILS` / `ADMIN_CLERK_IDS`), fail-closed, layout guard + per-handler `isAdmin()`. |
 | 4.7 | Site notice banner | In Progress | Medium | Admin-toggled global maintenance/warning notice — banner or modal, severity levels, auto-expiry. `.agent/plans/14-site-notice.md`. Tasks 1-5 done (schema, data layer, banner component, root-layout mount, PATCH endpoint), reviewed and fixed — plan §17, §19. TTL corrected 60s → 1h after measuring ISR cost (§16.1). Reviewing my own §19.1 fix surfaced a shared logger defect — production serialization inlined Drizzle bound params 4x per failed write while dropping `cause` and its error code; `lib/logger.ts` fixed, all 43 `log.error` sites benefit (§20, I.8). Task 6 admin page + form done (§21) — `form → fetch PATCH` rather than a server action, so validation and rate limiting stay in one place. Building it surfaced the mysql2-in-client-bundle trap (I.9). Tasks 7-9 pending. |
+| 4.8 | CV builder | In Progress | Medium | ATS-safe resume builder for CS roles at `/cv-builder` (member-only). Plan: `.agent/plans/30-cv-builder.md` — awaiting approval, no code written. localStorage-only (no PII in TiDB), browser print-to-PDF, 4 single-column presets, deterministic integrity checks. |
 
 ## Phase 5 — Mock Interview + Skills Roadmap
 
