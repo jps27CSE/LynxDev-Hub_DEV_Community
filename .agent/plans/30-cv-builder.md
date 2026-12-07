@@ -106,6 +106,31 @@ Stored envelope: `{ version: 1, updatedAt: string, data: CvData }` under `lynxde
 
 Findings carry `{ id, severity, section, entryIndex?, lineIndex?, message }`; clicking one focuses that field.
 
+The table is grouped by *intent*, but a finding needs a stable machine id per
+condition — the UI filters and tests assert on it. So the ten rows expand to
+fourteen ids, and that expansion is the contract, not an implementation detail:
+
+| id | severity | condition |
+|---|---|---|
+| `contact.missing-name` | error | `fullName` blank after trim |
+| `contact.missing-email` | error | `email` blank after trim |
+| `contact.missing-phone` | error | `phone` blank after trim |
+| `experience.missing-start` | error | `start` is not `YYYY-MM` |
+| `experience.missing-end` | error | `current` is false and `end` is null/invalid |
+| `experience.reversed-dates` | error | both valid and `end < start` |
+| `bullet.too-long` | warning | `length > 160`, one finding per bullet |
+| `bullet.no-metric` | warning | no `/\d/`, one finding per bullet |
+| `bullet.weak-opener` | warning | opens with a weak verb, one finding per bullet |
+| `bullet.duplicate` | warning | same normalised text later in experience **or** projects |
+| `skills.too-few` | warning | fewer than 5 items across all groups |
+| `projects.none` | warning | `projects.length === 0` |
+| `summary.too-long` | tip | `ceil(length / 95) > 3` |
+| `pages.too-many` | tip | `estimatedPages > 1`, only when the caller measured it |
+
+`message` names the location by index and section, never by echoing the
+company name or bullet text — findings can reach a tooltip or a log, and a CV
+is PII.
+
 ### Templates
 
 | id | Look | Section order |
@@ -126,7 +151,7 @@ All four: body 10–11 pt, 12–15 mm margins, no colour except a single accent 
 | `config/cv/types.ts` (new) | `CvData` + limits + section union. **Dependency-free** — no Zod import (see §1.2) |
 | `config/cv/templates.ts` (new) | template registry: id, label, description, token object, section order |
 | `config/cv/example.ts` (new) | one coherent CS example CV ("load example") — also the review engine's clean fixture |
-| `lib/cv/serialize.ts` (new) | Zod schema (untrusted-input gate), `parseCvPayload`, `migrateCvPayload`, `createEmptyCv`, JSON import/export shape |
+| `lib/cv/serialize.ts` (new) | Zod schema (untrusted-input gate), `parseCvPayload` (returns `migrated` for the pre-versioning bare-object shape), `createEmptyCv`, `serializeCv`, JSON import/export shape |
 | `lib/cv/storage.ts` (new) | SSR-safe localStorage wrapper over serialize (roadmap-progress pattern) |
 | `lib/cv/dates.ts` (new) | `formatMonth`, `formatRange`, `compareMonths`, `isValidMonth` |
 | `lib/cv/review.ts` (new) | pure findings engine |
@@ -233,3 +258,33 @@ None blocking. Deferred to a later plan if wanted: multiple named CVs (envelope 
 **Removed by the lead agent during review:** an unused `parseCvData` helper in `serialize.ts` — dead code, and the repo standard is none.
 
 **Not proven by this task:** the document renderer and the print pipeline (Tasks 3 and 5); `parseCvPayload` validates shape, not whether an ATS can read the output. No `npm run build` was run — Task 1 changes no route or client import, so the build exercises nothing new; that gate belongs to Task 3.
+
+---
+
+## 9. Task 2 record (implemented 2026-12-07)
+
+**Shipped, uncommitted:** `config/cv/example.ts` (146), `lib/cv/review.ts` (415), `tests/cv-review.test.ts` (569).
+
+**The finding ids are the contract**, and they are now written down in §2 rather than implied by a grouped table. Fourteen ids, each stable, because the review panel (Task 6) filters on them and the tests assert on them.
+
+**The cross-file invariant no single agent could check, and it holds.** `config/cv/example.ts` and `lib/cv/review.ts` were written concurrently without either importing the other. The example is also the engine's clean fixture, so `reviewCv(EXAMPLE_CV)` must return `[]`. Measured: **0 findings**, summary `{errors:0, warnings:0, tips:0, total:0}`, and still 0 with `estimatedPages: 1`. This is the check that would catch a rule that is too aggressive or an example that quietly violates the advice it teaches. It is not in `tests/` — the two files are in separate modules by design, so the assertion lives in review rather than in a unit test. **Task 3 should promote it to a test once `example.ts` and `review.ts` both exist and a test may import either.**
+
+**Ordering, and the one place it reads oddly.** Findings sort by `CV_SECTIONS` order → `entryIndex` → `lineIndex` → `id`. The id tiebreak is the final one on purpose: it makes display order independent of the order findings are pushed, so a refactor that adds a rule cannot silently reorder the panel. The visible consequence is that an empty CV lists `contact.missing-email` before `contact.missing-name` (alphabetical, not document order). Kept, pinned in the test with the reason, and left for Task 6 to present in field order if it cares.
+
+**Interface note for Task 6 — `pages.too-many` has no section of its own.** `CvSection` has no `layouts` member, so the page-count tip is emitted with `section: "summary"`, `field: "layout"`. A focus handler that looks up `field` inside `section` will find nothing under `summary`. Task 6 must special-case `field === "layout"` (scroll to the page control) — do not infer focus targets from `section` alone.
+
+**Decisions the sub-agents made that the spec left open:**
+- The example applies the "no real names" rule to universities too, not only employers — a real institution plus a real-shaped name implies a real person just as strongly.
+- One project carries `current: true, end: null` **and** `link: ""`, so the "current project" and "absent link" paths are exercised by the same fixture.
+- Bullet locations skip empty/whitespace-only lines entirely: an empty line being typed is not a defect.
+
+**Measured:** `tests/cv-review.test.ts` 24/24. Full suite **810 → 834** (127 suites, 11.0 s), `tsc --noEmit` exit 0, Prettier clean on all three files.
+
+**Mutations observed red, restored byte-identically** (`lib/cv/review.ts` sha256 `18c0adbf…86be6df6` before and after each):
+- `bullet.too-long` threshold `160 → 1600` → `bullet.too-long fires per offending bullet…` fails (`0 !== 1`)
+- `WEAK_OPENERS` emptied → `bullet.weak-opener fires for passive openers…` fails (`[]` vs `[0,1,2,3,4,5]`)
+- `MIN_SKILL_ITEMS` `5 → 0` (lead agent) → 3 failures (empty-CV set, the skills rule, and the ordering test)
+
+**A mutation that proved nothing, recorded because it nearly passed as evidence.** The lead agent's first attempt replaced `totalSkillItems < 5`, which is not the code — the constant is `MIN_SKILL_ITEMS`. The replace silently found nothing, the suite ran green, and green looked like a passing mutation. The anchor check (`if (s === b) throw`) is what caught it. **A mutation whose anchor does not match is a no-op, and a no-op that reports green is worse than no check at all.**
+
+**Not proven by this task:** the review panel UI (Task 6) and the DOM page measurement (Task 5). `summary.too-long` uses a 95-char-per-line heuristic and `pages.too-many` only fires when a caller supplies `estimatedPages` — neither is a measurement of the rendered page. The engine also cannot tell whether an ATS can parse the PDF; it checks the advice, not the output.
