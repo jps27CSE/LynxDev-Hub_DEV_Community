@@ -486,7 +486,13 @@ test("pages.too-many fires only when estimatedPages > 1; omitted means no findin
     "pages.too-many",
   );
   assert.equal(findings.length, 1);
-  assert.equal(findings[0].severity, "tip");
+  const [finding] = findings;
+  assert.equal(finding.severity, "tip");
+  // Pinned for Task 6 focus mapping: layout finding -> no field focus target.
+  assert.equal(finding.section, "summary");
+  assert.equal(finding.field, "layout");
+  assert.equal(finding.entryIndex, undefined);
+  assert.equal(finding.lineIndex, undefined);
 });
 
 // ---------------------------------------------------------------------------

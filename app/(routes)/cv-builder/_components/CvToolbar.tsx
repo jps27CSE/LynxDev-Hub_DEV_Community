@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, Loader2, Save } from "lucide-react";
+import { AlertTriangle, Check, Loader2, Printer, Save } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { CV_TEMPLATES, getCvTemplate } from "@/config/cv/templates";
+import { CV_PAPER_SIZES, type CvPaperSize } from "@/lib/cv/pages";
 import { cn } from "@/lib/utils";
 
 export type CvSaveState = "idle" | "saving" | "saved" | "error";
@@ -24,6 +25,9 @@ type Props = {
   /** `string`, not the template id union — the renderer falls back on unknown ids. */
   templateId: string;
   onTemplateChange: (templateId: string) => void;
+  paperSize: CvPaperSize;
+  onPaperSizeChange: (paperSize: CvPaperSize) => void;
+  onPrint: () => void;
   onLoadExample: () => void;
   onClear: () => void;
   saveState: CvSaveState;
@@ -46,6 +50,9 @@ type Props = {
 export default function CvToolbar({
   templateId,
   onTemplateChange,
+  paperSize,
+  onPaperSizeChange,
+  onPrint,
   onLoadExample,
   onClear,
   saveState,
@@ -97,7 +104,47 @@ export default function CvToolbar({
         })}
       </div>
 
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-muted-foreground">Paper size</p>
+        <div
+          role="group"
+          aria-label="Paper size"
+          className="inline-flex flex-wrap gap-2"
+        >
+          {(Object.keys(CV_PAPER_SIZES) as CvPaperSize[]).map((id) => {
+            const paper = CV_PAPER_SIZES[id];
+            const active = paper.id === paperSize;
+            return (
+              <button
+                key={paper.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onPaperSizeChange(paper.id)}
+                className={cn(
+                  "rounded-lg border px-3 py-2 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+                  active
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-border/60 text-muted-foreground hover:border-border hover:bg-accent hover:text-foreground",
+                )}
+              >
+                {paper.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          onClick={onPrint}
+          disabled={!hydrated}
+          title="Opens your browser print dialog — choose Save as PDF for a file"
+        >
+          <Printer className="size-4" />
+          Print / Save as PDF
+        </Button>
         {hasContent ? (
           // Replacing a CV that has something in it is the same data-loss class
           // as Clear, and autosave makes it permanent 500 ms later. Same
@@ -160,10 +207,12 @@ export default function CvToolbar({
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-        <p className="text-xs text-muted-foreground">
-          Saved in this browser only — nothing is uploaded.
-        </p>
       </div>
+      <p className="text-xs text-muted-foreground">
+        Saved in this browser only — nothing is uploaded. For a PDF file, use
+        Print / Save as PDF and choose “Save as PDF” in the dialog (no PDF
+        library; the browser renders the real text).
+      </p>
     </section>
   );
 }

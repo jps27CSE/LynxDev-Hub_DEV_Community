@@ -45,8 +45,13 @@ export function EditorSection({
 }: EditorSectionProps) {
   return (
     <section
+      id={id}
+      // Programmatically focusable so a section-level review finding
+      // ("no projects yet", "too few skills") can move focus here, not just
+      // scroll. `-1` keeps it out of the tab order.
+      tabIndex={-1}
       aria-labelledby={`${id}-heading`}
-      className="space-y-4 rounded-xl border border-border/60 bg-card p-4 sm:p-5"
+      className="space-y-4 rounded-xl border border-border/60 bg-card p-4 sm:p-5 outline-none"
     >
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
@@ -397,6 +402,7 @@ export function StringListEditor({
             return (
               <li key={index} className="flex items-start gap-2">
                 <Input
+                  id={`${idPrefix}-item-${index}`}
                   className="flex-1"
                   value={item}
                   maxLength={maxLength}

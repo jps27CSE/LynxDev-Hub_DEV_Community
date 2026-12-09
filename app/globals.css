@@ -1036,3 +1036,61 @@
     transition: none;
   }
 }
+
+/* -------------------------------------------------------------------------- */
+/* CV builder print pipeline (plan 30-cv-builder.md §4 Task 5, D5/D10/D11).    */
+/*                                                                            */
+/* The print copy is a real-text CvDocument portalled into #cv-print-root on  */
+/* document.body (see PrintPortal.tsx). On screen the root is hidden. In      */
+/* print, html.cv-printing (toggled by PrintPortal) hides every other body    */
+/* child so the app shell / toasts / nextjs-portal do not leak into the PDF,  */
+/* then the document fills the @page box.                                     */
+/*                                                                            */
+/* The @page { size ...; margin: 0 } rule is injected per paper choice by     */
+/* PrintPortal (it cannot be class-scoped) — do NOT add @page here.           */
+/* -------------------------------------------------------------------------- */
+
+@media screen {
+  #cv-print-root {
+    display: none !important;
+  }
+}
+
+@media print {
+  html.cv-printing body > *:not(#cv-print-root) {
+    display: none !important;
+  }
+
+  html.cv-printing,
+  html.cv-printing body {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
+  }
+
+  /* The print copy fills the @page box exactly. min-height:0 avoids the
+     inline min-height:297mm producing a trailing blank page; width:100% keeps
+     the content inside the paper box regardless of rounding. */
+  html.cv-printing #cv-print-root .cv-document {
+    width: 100% !important;
+    min-height: 0 !important;
+    box-shadow: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  /* Entries and headings never split; a heading never ends a page alone. */
+  html.cv-printing #cv-print-root .cv-document article,
+  html.cv-printing #cv-print-root .cv-document section > h2,
+  html.cv-printing #cv-print-root .cv-document header {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  html.cv-printing #cv-print-root .cv-document h1,
+  html.cv-printing #cv-print-root .cv-document h2 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}

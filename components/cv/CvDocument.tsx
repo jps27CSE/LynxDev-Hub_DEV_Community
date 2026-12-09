@@ -37,6 +37,12 @@ import type {
   CvProjectItem,
 } from "@/config/cv/types";
 import { formatRange } from "@/lib/cv/dates";
+import {
+  CV_PAPER_SIZES,
+  DEFAULT_PAPER_SIZE,
+  getCvPaperSize,
+  type CvPaperSize,
+} from "@/lib/cv/pages";
 import { cn } from "@/lib/utils";
 
 const INK = "#111827";
@@ -294,14 +300,21 @@ function EducationEntry({
 export type CvDocumentProps = {
   data: CvData;
   templateId?: string;
+  paperSize?: CvPaperSize;
   className?: string;
 };
 
-export function CvDocument({ data, templateId, className }: CvDocumentProps) {
+export function CvDocument({
+  data,
+  templateId,
+  paperSize,
+  className,
+}: CvDocumentProps) {
   // `getCvTemplate` never throws: an unknown id falls back to `standard`.
   const template = getCvTemplate(templateId ?? DEFAULT_TEMPLATE_ID);
   const { tokens } = template;
   const compact = tokens.density === "compact";
+  const paper = getCvPaperSize(paperSize ?? DEFAULT_PAPER_SIZE);
 
   const headingStyle: CSSProperties = {
     margin: 0,
@@ -447,8 +460,8 @@ export function CvDocument({ data, templateId, className }: CvDocumentProps) {
       className={cn("cv-document", className)}
       data-cv-document=""
       style={{
-        width: "210mm",
-        minHeight: "297mm",
+        width: `${paper.widthMm}mm`,
+        minHeight: `${paper.heightMm}mm`,
         padding: `${tokens.marginMm}mm`,
         backgroundColor: "#ffffff",
         color: INK,

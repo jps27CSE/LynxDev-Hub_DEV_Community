@@ -1,0 +1,957 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Build record 30 / Task 6 — CV review panel</title>
+    <style>
+      :root {
+        --paper: #f3f0e7;
+        --paper-deep: #e7e2d3;
+        --ink: #16150f;
+        --ink-soft: #4a473c;
+        --ink-faint: #837d6d;
+        --rule: rgba(22, 21, 15, 0.22);
+        --rule-soft: rgba(22, 21, 15, 0.1);
+        --signal: #a8330f;
+        --pass: #1d5137;
+        --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo,
+          Consolas, "Liberation Mono", monospace;
+        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+          "Times New Roman", serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--paper);
+      }
+
+      body {
+        margin: 0;
+        color: var(--ink);
+        background-image:
+          linear-gradient(var(--rule-soft) 1px, transparent 1px),
+          linear-gradient(90deg, var(--rule-soft) 1px, transparent 1px);
+        background-size: 100% 28px, 28px 100%;
+        background-position: 0 0;
+        font-family: var(--serif);
+        font-size: 16.5px;
+        line-height: 1.62;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .sheet {
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 44px 40px 96px;
+      }
+
+      .masthead {
+        border-top: 6px solid var(--ink);
+        border-bottom: 1px solid var(--ink);
+        padding: 22px 0 26px;
+      }
+
+      .eyebrow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: baseline;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+
+      .eyebrow .square {
+        width: 9px;
+        height: 9px;
+        background: var(--signal);
+        display: inline-block;
+        transform: translateY(1px);
+      }
+
+      h1 {
+        font-size: clamp(2.3rem, 5.4vw, 3.9rem);
+        line-height: 0.98;
+        letter-spacing: -0.022em;
+        font-weight: 600;
+        margin: 18px 0 10px;
+        text-wrap: balance;
+      }
+
+      h1 .thin {
+        display: block;
+        font-weight: 400;
+        font-style: italic;
+        color: var(--ink-soft);
+        font-size: 0.52em;
+        letter-spacing: -0.01em;
+        margin-top: 10px;
+      }
+
+      .lede {
+        max-width: 62ch;
+        font-size: 1.05rem;
+        margin: 0 0 22px;
+      }
+
+      .meta {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 1px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        margin-top: 24px;
+      }
+
+      .meta div {
+        background: var(--paper);
+        padding: 10px 12px;
+      }
+
+      .meta dt {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin: 0 0 3px;
+      }
+
+      .meta dd {
+        margin: 0;
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--ink);
+        word-break: break-word;
+      }
+
+      section {
+        display: grid;
+        grid-template-columns: 74px minmax(0, 1fr);
+        gap: 0 28px;
+        padding: 40px 0 8px;
+        border-bottom: 1px solid var(--rule);
+      }
+
+      section > * {
+        grid-column: 2;
+      }
+
+      section > .rail {
+        grid-column: 1;
+        grid-row: 1 / span 40;
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        padding-top: 6px;
+      }
+
+      section > .rail strong {
+        display: block;
+        font-family: var(--serif);
+        font-size: 2.9rem;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        font-weight: 400;
+        color: var(--ink);
+        margin-bottom: 8px;
+      }
+
+      h2 {
+        font-size: 1.42rem;
+        line-height: 1.2;
+        letter-spacing: -0.012em;
+        margin: 0 0 14px;
+        font-weight: 600;
+      }
+
+      h3 {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        margin: 30px 0 10px;
+        font-weight: 600;
+      }
+
+      p {
+        margin: 0 0 14px;
+      }
+
+      a {
+        color: var(--signal);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 2px;
+      }
+
+      ul,
+      ol {
+        margin: 0 0 16px;
+        padding-left: 20px;
+      }
+
+      li {
+        margin-bottom: 7px;
+      }
+
+      li::marker {
+        color: var(--ink-faint);
+      }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.86em;
+        background: var(--paper-deep);
+        padding: 1px 5px;
+        border-radius: 2px;
+      }
+
+      pre {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        background: var(--paper-deep);
+        border: 1px solid var(--rule);
+        padding: 16px 18px;
+        overflow-x: auto;
+        margin: 0 0 18px;
+        tab-size: 2;
+      }
+
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: inherit;
+      }
+
+      .callout {
+        border-left: 5px solid var(--signal);
+        background: var(--paper-deep);
+        padding: 16px 20px;
+        margin: 22px 0;
+      }
+
+      .callout .label {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--signal);
+        display: block;
+        margin-bottom: 6px;
+      }
+
+      .callout p:last-child {
+        margin-bottom: 0;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        margin: 0 0 18px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        border-top: 1px solid var(--ink);
+        font-size: 0.92rem;
+      }
+
+      caption {
+        text-align: left;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        padding-bottom: 8px;
+      }
+
+      th {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        text-align: left;
+        font-weight: 600;
+        color: var(--ink-soft);
+        padding: 9px 12px 9px 0;
+        border-bottom: 1px solid var(--ink);
+        vertical-align: bottom;
+      }
+
+      td {
+        padding: 10px 12px 10px 0;
+        border-bottom: 1px solid var(--rule-soft);
+        vertical-align: top;
+      }
+
+      td.mono,
+      th.mono {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .pass,
+      .note,
+      .warn,
+      .err {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .pass {
+        color: var(--pass);
+      }
+
+      .pass::before {
+        content: "▪ ";
+      }
+
+      .note {
+        color: var(--ink-soft);
+      }
+
+      .warn,
+      .err {
+        color: var(--signal);
+      }
+
+      .decisions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 1px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        margin-bottom: 20px;
+      }
+
+      .decision {
+        background: var(--paper);
+        padding: 16px 18px 14px;
+      }
+
+      .decision b {
+        display: block;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--signal);
+        margin-bottom: 6px;
+        font-weight: 600;
+      }
+
+      .decision h4 {
+        font-size: 1.02rem;
+        margin: 0 0 6px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+
+      .decision p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: var(--ink-soft);
+      }
+
+      .zero {
+        display: flex;
+        align-items: baseline;
+        gap: 18px;
+        border-top: 3px double var(--ink);
+        border-bottom: 3px double var(--ink);
+        padding: 18px 4px;
+        margin: 22px 0 24px;
+      }
+
+      .zero .figure {
+        font-family: var(--serif);
+        font-size: clamp(3rem, 9vw, 5.2rem);
+        line-height: 0.85;
+        letter-spacing: -0.05em;
+        font-weight: 400;
+        color: var(--pass);
+      }
+
+      .zero .caption {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        line-height: 1.55;
+        max-width: 34ch;
+      }
+
+      footer {
+        margin-top: 44px;
+        padding-top: 18px;
+        border-top: 6px solid var(--ink);
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+
+      @media (max-width: 720px) {
+        .sheet {
+          padding: 26px 20px 64px;
+        }
+
+        section {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+
+        section > *,
+        section > .rail {
+          grid-column: 1;
+        }
+
+        section > .rail {
+          grid-row: auto;
+          padding: 0 0 8px;
+        }
+
+        section > .rail strong {
+          display: inline;
+          font-size: 1.1rem;
+          margin-right: 8px;
+          font-family: var(--mono);
+        }
+
+        .zero {
+          flex-direction: column;
+          gap: 8px;
+        }
+      }
+
+      @media print {
+        html,
+        body {
+          background: #fff;
+          background-image: none;
+        }
+
+        body {
+          font-size: 11pt;
+        }
+
+        .sheet {
+          max-width: none;
+          padding: 0;
+        }
+
+        section {
+          break-inside: avoid-page;
+        }
+
+        .decision,
+        tr,
+        .callout,
+        .zero {
+          break-inside: avoid;
+        }
+
+        a {
+          color: inherit;
+          text-decoration: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .masthead,
+        section {
+          animation: settle 420ms ease-out both;
+        }
+
+        section:nth-of-type(2) {
+          animation-delay: 40ms;
+        }
+        section:nth-of-type(3) {
+          animation-delay: 70ms;
+        }
+        section:nth-of-type(4) {
+          animation-delay: 100ms;
+        }
+        section:nth-of-type(5) {
+          animation-delay: 130ms;
+        }
+        section:nth-of-type(6) {
+          animation-delay: 160ms;
+        }
+        section:nth-of-type(7) {
+          animation-delay: 190ms;
+        }
+
+        @keyframes settle {
+          from {
+            opacity: 0;
+            transform: translateY(6px);
+          }
+          to {
+            opacity: 1;
+            transform: none;
+          }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sheet">
+      <header class="masthead">
+        <div class="eyebrow">
+          <span class="square"></span>
+          <span>Build record</span>
+          <span>30-cv-builder</span>
+          <span>Task 06 / 08</span>
+          <span>2026-12-09</span>
+          <span>uncommitted</span>
+        </div>
+        <h1>
+          Review panel
+          <span class="thin">and the two dead buttons a green suite missed</span>
+        </h1>
+        <p class="lede">
+          The panel itself was the easy half. The hard half was proving that
+          clicking a finding lands on a real input — which it did not, twice,
+          while every test, type and build stayed green.
+        </p>
+        <dl class="meta">
+          <div>
+            <dt>Branch</dt>
+            <dd>feature/cv-builder</dd>
+          </div>
+          <div>
+            <dt>HEAD</dt>
+            <dd>d922cdd + tasks 5&ndash;6</dd>
+          </div>
+          <div>
+            <dt>Files</dt>
+            <dd>3 new, 1 new test, 4 touched</dd>
+          </div>
+          <div>
+            <dt>Tests</dt>
+            <dd>999 pass / 154 suites</dd>
+          </div>
+          <div>
+            <dt>New deps</dt>
+            <dd>none</dd>
+          </div>
+          <div>
+            <dt>Committed</dt>
+            <dd>no — your test, your commit</dd>
+          </div>
+        </dl>
+      </header>
+
+      <!-- 01 -->
+      <section>
+        <div class="rail"><strong>01</strong>Ship</div>
+        <h2>What landed</h2>
+        <p>
+          Task 2 shipped the findings engine as pure logic. Task 6 is its first
+          visible surface: a panel that lists what is wrong, counts it, and
+          navigates to the offending field. The rules did not move — the panel
+          renders <code>reviewCv</code>'s output and emits a focus request.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Files in this slice</caption>
+            <thead>
+              <tr>
+                <th class="mono">path</th>
+                <th>role</th>
+                <th class="mono">state</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">lib/cv/focus.ts</td>
+                <td>
+                  <code>findingFocusId(finding)</code> &rarr; the DOM id the
+                  editor renders, or <code>null</code> for layout findings.
+                  Pure, no DOM, no React.
+                </td>
+                <td class="mono">new</td>
+              </tr>
+              <tr>
+                <td class="mono">…/_components/CvReviewPanel.tsx</td>
+                <td>
+                  Counts (live region), one button per finding, severity colour,
+                  <em>estimate</em> badge on heuristic tips, success state at
+                  zero findings.
+                </td>
+                <td class="mono">new</td>
+              </tr>
+              <tr>
+                <td class="mono">…/_components/editor/fields.tsx</td>
+                <td>
+                  List rows gained
+                  <code>id={`${idPrefix}-item-${index}`}</code> — bullets, tech
+                  and list items had <em>no id at all</em>, so every
+                  <code>bullet.*</code> finding had nothing to focus. Section
+                  cards also gained <code>id</code> + <code>tabIndex=-1</code>.
+                </td>
+                <td class="mono">modified</td>
+              </tr>
+              <tr>
+                <td class="mono">…/_components/CvPreview.tsx</td>
+                <td>
+                  <code>id="cv-preview"</code> scroll target and
+                  <code>onPageEstimate</code>, reported only when the value
+                  changes (a ref guard; an unguarded child&rarr;parent
+                  <code>setState</code> loops).
+                </td>
+                <td class="mono">modified</td>
+              </tr>
+              <tr>
+                <td class="mono">…/_components/CvBuilder.tsx</td>
+                <td>
+                  <code>estimatedPages</code> state; findings and summary
+                  memoised from <code>data</code>; panel above the editor;
+                  focus handler with a no-throw fallback.
+                </td>
+                <td class="mono">modified</td>
+              </tr>
+              <tr>
+                <td class="mono">tests/cv-focus.test.ts</td>
+                <td>
+                  13 tests: one per mapped field, the failure modes, plus a
+                  source gate that reads the editor files.
+                </td>
+                <td class="mono">new</td>
+              </tr>
+              <tr>
+                <td class="mono">tests/cv-editor-ids.test.ts</td>
+                <td>
+                  4 tests that render <code>CvEditor</code> with
+                  <code>react-dom/server</code> and assert the mapped ids exist
+                  in the markup. No jsdom, no new dependency.
+                </td>
+                <td class="mono">new</td>
+              </tr>
+              <tr>
+                <td class="mono">tests/cv-review.test.ts</td>
+                <td>
+                  Pins <code>pages.too-many</code>&rsquo;s shape
+                  (<code>summary</code> / <code>layout</code>, no indices) — the
+                  first consumer now depends on it.
+                </td>
+                <td class="mono">modified</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 02 -->
+      <section>
+        <div class="rail"><strong>02</strong>Defect</div>
+        <h2>Two dead buttons, both green</h2>
+        <p>
+          The agent's work passed 993 tests, <code>tsc</code>, Prettier and the
+          build. Reviewing it found two clicks that did nothing. Both were
+          invisible for the same reason: <strong>the test and the code shared
+          the assumption being tested.</strong>
+        </p>
+
+        <h3>1 · <code>fullName</code> is not <code>full-name</code></h3>
+        <p>
+          The engine emits <code>field: "fullName"</code>. The mapper built
+          <code>cv-contact-${field}</code>. The editor renders
+          <code>id="cv-contact-full-name"</code>. One capital letter apart.
+        </p>
+        <pre><code>findingFocusId({section:"contact", field:"fullName"})
+  → "cv-contact-fullName"        ← mapper
+ContactSection.tsx
+  id="cv-contact-full-name"      ← the actual element</code></pre>
+        <p>
+          The test asserted <code>`cv-contact-${field}`</code> — the
+          implementation's own formula — so it agreed with the bug. It was the
+          worst possible instance: <code>contact.missing-name</code> is the
+          <strong>first finding a brand-new user sees</strong>, at
+          <code>error</code> severity.
+        </p>
+
+        <h3>2 · Section ids were props, never attributes</h3>
+        <p>
+          <code>skills.too-few</code> and <code>projects.none</code> map to
+          <code>cv-skills</code> / <code>cv-projects</code>. Those strings exist
+          in the source as <code>&lt;EditorSection id="cv-skills"&gt;</code> —
+          and <code>EditorSection</code> never put <code>id</code> on its
+          <code>&lt;section&gt;</code>. The element did not exist.
+        </p>
+        <p>
+          That is 2 of the 5 findings on an empty CV pointing at nothing. My own
+          first gate was fooled by this: a hand-written table asserting the
+          literal <code>id="cv-skills"</code> appears in the file matches the
+          <em>prop</em>. Text search cannot tell a prop from a rendered
+          attribute.
+        </p>
+
+        <div class="callout">
+          <span class="label">The lesson</span>
+          <p>
+            A contract test that restates the implementation's formula tests
+            nothing. Three hand-written tables had now either agreed with the
+            bug or been satisfied by the wrong token. The third attempt stopped
+            guessing: <strong>render the component and check membership in the
+            ids that actually came out.</strong>
+          </p>
+        </div>
+      </section>
+
+      <!-- 03 -->
+      <section>
+        <div class="rail"><strong>03</strong>Design</div>
+        <h2>Why the mapping is a module</h2>
+        <p>
+          The ids are string conventions spread across seven section files.
+          There is no type that ties <code>CvFinding</code> to them, and a wrong
+          id fails silently — <code>getElementById</code> returns
+          <code>null</code>, the handler returns, nothing happens. That is
+          precisely the failure mode above, twice. So the mapping lives in a
+          pure module and is asserted against real markup rather than inlined
+          in JSX.
+        </p>
+
+        <h3>Derived, never stored</h3>
+        <pre><code>const findings = useMemo(
+  () =&gt; reviewCv(data, estimatedPages ? { estimatedPages } : undefined),
+  [data, estimatedPages],
+);</code></pre>
+        <p>
+          Findings are a function of the CV. Storing them in state would create
+          a second copy that can disagree with the form — the same class of bug
+          Task 4 avoided by keeping one writer.
+        </p>
+
+        <h3>Advisory is a visible property, not a sentence</h3>
+        <p>
+          <code>pages.too-many</code> rests on a DOM height estimate, not the
+          print engine. It renders with an <em>estimate</em> badge, so a user can
+          tell &ldquo;your end date is before your start date&rdquo; from
+          &ldquo;the page count is probably 2&rdquo;. Both are useful; only one
+          is a rule.
+        </p>
+
+        <h3>Zero findings is a state, not an empty box</h3>
+        <p>
+          Success renders a check, &ldquo;No issues found in this CV&rdquo;, and
+          one honest line: the checks cannot judge truth or tone. A blank card
+          would read as a failure to load.
+        </p>
+      </section>
+
+      <!-- 04 -->
+      <section>
+        <div class="rail"><strong>04</strong>Wiring</div>
+        <h2>The id contract, end to end</h2>
+        <pre><code>reviewCv(data)            → CvFinding { section, field, entryIndex?, lineIndex? }
+findingFocusId(finding)   → "cv-experience-0-bullets-item-2" | null
+document.getElementById   → the input the editor rendered
+  found     → focus() + scrollIntoView({ block: "center" })
+  null      → scroll #cv-preview   (layout finding)
+  missing   → scroll #cv-preview   (stale finding after a delete)</code></pre>
+        <p>
+          The mapper is conservative: unknown field, missing required index, or
+          a negative index returns <code>null</code> instead of guessing. A
+          stale finding degrades to &ldquo;scroll the preview&rdquo;, never to a
+          thrown click. Indices are checked with
+          <code>typeof === "number"</code>, so entry <code>0</code> works — the
+          classic <code>if (entryIndex)</code> bug would have killed the first
+          job, the first project and the first bullet.
+        </p>
+
+        <h3>Both halves are now checked, one of them by rendering</h3>
+        <p>
+          <code>tests/cv-focus.test.ts</code> pins literal ids and reads the
+          editor source for the dynamic families.
+          <code>tests/cv-editor-ids.test.ts</code> renders
+          <code>CvEditor</code> to static HTML and asserts:
+        </p>
+        <ul>
+          <li>
+            every mappable <code>(section, field)</code> resolves to an id
+            present in the markup;
+          </li>
+          <li>
+            every finding the engine produces on an <em>empty</em> CV resolves
+            to a rendered element — this is the assertion that would have failed
+            on both defects;
+          </li>
+          <li>the editor renders no duplicate ids (a duplicate silently retargets <code>getElementById</code>).</li>
+        </ul>
+        <p>
+          Measured: the example CV renders <strong>107 ids, 107 unique</strong>,
+          253 KB of markup, in ~100 ms. No jsdom, no browser, no new
+          dependency — <code>react-dom/server</code> is already installed.
+        </p>
+      </section>
+
+      <!-- 05 -->
+      <section>
+        <div class="rail"><strong>05</strong>Verify</div>
+        <h2>What was actually run</h2>
+        <div class="table-wrap">
+          <table>
+            <caption>Commands and mutations</caption>
+            <thead>
+              <tr>
+                <th>command</th>
+                <th>result</th>
+                <th class="mono">status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">node --import tsx --test tests/cv-focus.test.ts</td>
+                <td>13 tests, 0 fail</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">… tests/cv-editor-ids.test.ts</td>
+                <td>4 tests, 0 fail</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">npm test</td>
+                <td>999 tests / 154 suites, 0 fail (was 982 before Task 6)</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">npx tsc --noEmit</td>
+                <td>exit 0</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">npx prettier --check &lt;touched&gt;</td>
+                <td>all clean</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">npm run build</td>
+                <td>251 pages; <code>/cv-builder</code> still ○</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">mutation · <code>fullName&rarr;full-name</code> reverted</td>
+                <td>2 failures (literal map + render gate)</td>
+                <td class="pass">red observed</td>
+              </tr>
+              <tr>
+                <td class="mono">mutation · drop <code>id={id}</code> on section</td>
+                <td>5 failures (render gate names the dead id)</td>
+                <td class="pass">red observed</td>
+              </tr>
+              <tr>
+                <td class="mono">mutation · rename <code>cv-contact-email</code> in source</td>
+                <td>source gate fails naming the file</td>
+                <td class="pass">red observed</td>
+              </tr>
+              <tr>
+                <td class="mono">mutation · rename <code>-company</code> &rarr; <code>-employer</code></td>
+                <td>dynamic source gate fails</td>
+                <td class="pass">red observed</td>
+              </tr>
+              <tr>
+                <td class="mono">mutation · duplicate <code>cv-contact-phone</code></td>
+                <td>mapping + duplicate-id tests fail</td>
+                <td class="pass">red observed</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p>
+          Six mutations, each restored and compared by hash — one restore did
+          not match at first (a <code>sed</code> replaced two occurrences, and a
+          <code>git checkout</code> wiped an uncommitted edit). Both files were
+          repaired to their exact prior hashes before any of the results above
+          were recorded.
+        </p>
+      </section>
+
+      <!-- 06 -->
+      <section>
+        <div class="rail"><strong>06</strong>Gaps</div>
+        <h2>What the render gate still cannot say</h2>
+        <ul>
+          <li>
+            <strong>That focus moves.</strong> The element exists; that
+            <code>focus()</code> lands on it, and that
+            <code>scrollIntoView</code> centres it under the sticky preview, is
+            DOM behaviour with no renderer here.
+          </li>
+          <li>
+            <strong>That a stale click is harmless in practice.</strong> The
+            no-throw fallback is code, not an observation — deleting the entry
+            between render and click is a race only a browser can produce.
+          </li>
+          <li>
+            <strong>That the panel reads well.</strong> Severity colours in dark
+            mode, the <code>max-h-80</code> cap with a long list, and 375 px
+            with no horizontal overflow.
+          </li>
+          <li>
+            <strong>That the page tip is timely.</strong> It appears once the
+            preview has measured; whether that feels immediate on a real 2-page
+            CV is a judgment call.
+          </li>
+        </ul>
+      </section>
+
+      <!-- 07 -->
+      <section>
+        <div class="rail"><strong>07</strong>Test</div>
+        <h2>Your manual gate</h2>
+        <pre><code>npm run dev
+# → /cv-builder, signed in
+
+1. Empty CV: 5 findings (name, email, phone, skills, projects).
+   Click "Full name is missing" — the name input focuses and scrolls.
+   Click "No projects" — the Projects card focuses (not just scrolls).
+2. Type a name — that finding disappears; counts update, list does not
+   re-announce on every keystroke.
+3. Add a job with start after end — click the warning, the month input
+   focuses. Add a weak bullet — click it, that bullet row focuses.
+4. Delete the job, then click its (now stale) finding — no crash.
+5. Load the example, make it 2 pages — the tip appears with an
+   "estimate" badge; clicking it scrolls the preview, not a field.
+6. Fill everything cleanly — panel shows the green success state.
+7. Dark mode, then 375 px: panel reads correctly, no sideways scroll.
+
+git status --short   # 5 modified, 9 untracked; nothing committed</code></pre>
+      </section>
+
+      <footer>
+        <span>LynxDEV · 30-cv-builder · task 06</span>
+        <span>uncommitted — your test, your commit</span>
+      </footer>
+    </main>
+  </body>
+</html>

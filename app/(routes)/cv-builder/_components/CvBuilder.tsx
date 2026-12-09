@@ -1,18 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
-import { CvDocument } from "@/components/cv/CvDocument";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EXAMPLE_CV } from "@/config/cv/example";
 import { DEFAULT_TEMPLATE_ID } from "@/config/cv/templates";
+import type { CvData } from "@/config/cv/types";
 import { hasCvContent, isCvSavable } from "@/lib/cv/edit";
+import { DEFAULT_PAPER_SIZE, type CvPaperSize } from "@/lib/cv/pages";
+import { reviewCv, summarizeFindings } from "@/lib/cv/review";
 import { createEmptyCv } from "@/lib/cv/serialize";
 import { clearCv, loadCv, saveCv } from "@/lib/cv/storage";
-import type { CvData } from "@/config/cv/types";
 import CvEditor from "./CvEditor";
+import CvPreview from "./CvPreview";
+import CvReviewPanel from "./CvReviewPanel";
 import CvToolbar, { type CvSaveState } from "./CvToolbar";
+import PrintPortal from "./PrintPortal";
+import { findingFocusId } from "@/lib/cv/focus";
+import type { CvFinding } from "@/lib/cv/review";
 
 /** Debounce window for the write. Long enough to coalesce typing, short enough
  * that closing the tab mid-sentence loses nothing (the flush handles that, this
@@ -46,14 +52,18 @@ const AUTOSAVE_DELAY_MS = 500;
  * - Nothing is written before hydration finishes, and nothing is written when
  *   nothing changed: arriving at the page does not count as an edit.
  *
- * Not here yet: JSON export/import, reset-to-file, print, the review panel.
- * Those are Tasks 5–7 and slot into `CvToolbar` / new components.
+ * Review
+ * - Findings are derived (`useMemo`), never stored as editable state. The page
+ *   estimate comes up from `CvPreview` (measured DOM height); until it arrives
+ *   the page-count tip is omitted rather than guessed.
  */
 export default function CvBuilder() {
   const [templateId, setTemplateId] = useState<string>(DEFAULT_TEMPLATE_ID);
+  const [paperSize, setPaperSize] = useState<CvPaperSize>(DEFAULT_PAPER_SIZE);
   const [data, setData] = useState<CvData>(createEmptyCv);
   const [hydrated, setHydrated] = useState(false);
   const [saveState, setSaveState] = useState<CvSaveState>("idle");
+  const [estimatedPages, setEstimatedPages] = useState<number | null>(null);
 
   const dataRef = useRef<CvData>(data);
   const dirtyRef = useRef(false);
@@ -175,11 +185,43 @@ export default function CvBuilder() {
     setSaveState("idle");
   }, []);
 
+  const handlePrint = useCallback(() => {
+    // The print portal always renders the current state, so no flush needed
+    // before printing — the document in #cv-print-root is already up to date.
+    window.print();
+  }, []);
+
+  const findings = useMemo(
+    () => reviewCv(data, estimatedPages ? { estimatedPages } : undefined),
+    [data, estimatedPages],
+  );
+  const summary = useMemo(() => summarizeFindings(findings), [findings]);
+
+  const handleFocusFinding = useCallback((finding: CvFinding) => {
+    const id = findingFocusId(finding);
+    if (id) {
+      const el = document.getElementById(id);
+      if (el) {
+        el.focus();
+        el.scrollIntoView({ block: "center" });
+        return;
+      }
+    }
+    // Layout finding (or a stale/missing target): bring the preview into view.
+    const preview = document.getElementById("cv-preview");
+    if (preview) {
+      preview.scrollIntoView({ block: "center" });
+    }
+  }, []);
+
   return (
     <div className="space-y-4 sm:space-y-6">
       <CvToolbar
         templateId={templateId}
         onTemplateChange={setTemplateId}
+        paperSize={paperSize}
+        onPaperSizeChange={setPaperSize}
+        onPrint={handlePrint}
         onLoadExample={handleLoadExample}
         onClear={handleClear}
         saveState={saveState}
@@ -189,32 +231,27 @@ export default function CvBuilder() {
 
       {hydrated ? (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,430px)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
-          <div className="min-w-0">
+          <div className="min-w-0 space-y-4">
+            <CvReviewPanel
+              findings={findings}
+              summary={summary}
+              onFocus={handleFocusFinding}
+            />
             <CvEditor data={data} onChange={handleChange} />
           </div>
 
-          <section
-            aria-label="CV preview"
-            className="min-w-0 rounded-xl border border-border/60 bg-muted/20 p-3 sm:p-4 lg:sticky lg:top-20"
-          >
-            <p className="mb-2 text-xs text-muted-foreground">
-              Live preview — the document stays white so you see exactly what
-              prints.
-            </p>
-            <div className="overflow-x-auto">
-              <div className="mx-auto w-max">
-                <CvDocument
-                  data={data}
-                  templateId={templateId}
-                  className="shadow-xl shadow-black/30"
-                />
-              </div>
-            </div>
-          </section>
+          <CvPreview
+            data={data}
+            templateId={templateId}
+            paperSize={paperSize}
+            onPageEstimate={setEstimatedPages}
+          />
         </div>
       ) : (
         <BuilderSkeleton />
       )}
+
+      <PrintPortal data={data} templateId={templateId} paperSize={paperSize} />
     </div>
   );
 }
