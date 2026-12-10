@@ -236,6 +236,19 @@ test("an over-large payload is rejected as too-large before JSON.parse", () => {
   }
 });
 
+test("the size gate runs before the blank check (an over-limit all-whitespace string is 'too-large', not 'empty')", () => {
+  // This pins ordering, not just the cap. Whitespace alone classifies as
+  // 'empty' once trimmed, so the only way this string reports 'too-large' is if
+  // the length check runs first. If `trim()` ever moves ahead of it, the size
+  // gate walks the whole string it was meant to refuse untouched.
+  const spaces = " ".repeat(MAX_PAYLOAD_CHARS + 1);
+  const result = parseCvPayload(spaces);
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.reason, "too-large");
+  }
+});
+
 test("malformed JSON and non-object JSON values are 'corrupt'", () => {
   for (const raw of ["{", "undefined", "[]", "0", '"hello"', "true", "null"]) {
     const result = parseCvPayload(raw);

@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EXAMPLE_CV } from "@/config/cv/example";
 import { DEFAULT_TEMPLATE_ID } from "@/config/cv/templates";
@@ -51,6 +53,10 @@ const AUTOSAVE_DELAY_MS = 500;
  *   the same treatment for in-app navigation.
  * - Nothing is written before hydration finishes, and nothing is written when
  *   nothing changed: arriving at the page does not count as an edit.
+ * - Autosave is paused while a CV from another envelope version occupies
+ *   storage (`loadCv` reports `unsupported`). The form still works in memory,
+ *   but nothing is written and a visible notice explains why — otherwise the
+ *   first keystroke would overwrite the newer CV.
  *
  * Review
  * - Findings are derived (`useMemo`), never stored as editable state. The page
@@ -64,12 +70,16 @@ export default function CvBuilder() {
   const [hydrated, setHydrated] = useState(false);
   const [saveState, setSaveState] = useState<CvSaveState>("idle");
   const [estimatedPages, setEstimatedPages] = useState<number | null>(null);
+  // True when a CV written by another envelope version is stored but unreadable
+  // here. Autosave must stay paused so it is not overwritten.
+  const [storageConflict, setStorageConflict] = useState(false);
 
   const dataRef = useRef<CvData>(data);
   const dirtyRef = useRef(false);
   const hydratedRef = useRef(false);
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const conflictRef = useRef(false);
 
   // Read storage once, after mount. `loadCv` never throws; a corrupt value
   // comes back as `recovered` with an empty CV, so the user gets a fresh start
@@ -88,11 +98,24 @@ export default function CvBuilder() {
         description:
           "The stored copy was damaged, so it has been removed. Start again or load the example.",
       });
+    } else if (result.status === "unsupported") {
+      // Not damage: a newer build's CV this one cannot read. Keep it and pause
+      // writes — returning empty data with autosave on would destroy it on the
+      // first keystroke.
+      conflictRef.current = true;
+      setStorageConflict(true);
+      toast.info("A CV from a newer version of LynxDev is saved here", {
+        description:
+          "It has been left in place and saving is paused so it is not overwritten. Clear the CV to start over.",
+      });
     }
   }, []);
 
   /** Single write path. Returns whether the write was allowed, not the state. */
   const persist = useCallback((next: CvData) => {
+    // While another build's CV is stored, any write would destroy it. This is
+    // the last line of defence; the autosave and flush paths also skip.
+    if (conflictRef.current) return false;
     if (!isCvSavable(next)) return false;
     saveCv(next);
     return true;
@@ -105,6 +128,10 @@ export default function CvBuilder() {
       timerRef.current = null;
     }
     if (!hydratedRef.current || !dirtyRef.current) return;
+
+    // Writes are paused during a version conflict; flushing would only flip the
+    // indicator to a misleading "fix the dates" error.
+    if (conflictRef.current) return;
 
     const written = persist(dataRef.current);
     // On unmount this is skipped (see `mountedRef`), but on a hidden
@@ -124,6 +151,8 @@ export default function CvBuilder() {
 
   useEffect(() => {
     if (!hydrated || !dirtyRef.current) return;
+    // Saving is paused while another build's CV occupies storage.
+    if (conflictRef.current) return;
 
     setSaveState("saving");
     timerRef.current = setTimeout(() => {
@@ -180,8 +209,12 @@ export default function CvBuilder() {
     const empty = createEmptyCv();
     dataRef.current = empty;
     dirtyRef.current = false;
+    // Clear is the explicit, confirmed destructive action: it also removes a
+    // newer build's CV and lifts the write pause so saving resumes.
+    conflictRef.current = false;
     clearCv();
     setData(empty);
+    setStorageConflict(false);
     setSaveState("idle");
   }, []);
 
@@ -226,33 +259,61 @@ export default function CvBuilder() {
         onClear={handleClear}
         saveState={saveState}
         hydrated={hydrated}
+        savingPaused={storageConflict}
         hasContent={hasCvContent(data)}
       />
 
       {hydrated ? (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,430px)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
-          <div className="min-w-0 space-y-4">
-            <CvReviewPanel
-              findings={findings}
-              summary={summary}
-              onFocus={handleFocusFinding}
-            />
-            <CvEditor data={data} onChange={handleChange} />
-          </div>
+        <>
+          {storageConflict ? <StorageConflictNotice /> : null}
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,430px)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
+            <div className="min-w-0 space-y-4">
+              <CvReviewPanel
+                findings={findings}
+                summary={summary}
+                onFocus={handleFocusFinding}
+              />
+              <CvEditor data={data} onChange={handleChange} />
+            </div>
 
-          <CvPreview
-            data={data}
-            templateId={templateId}
-            paperSize={paperSize}
-            onPageEstimate={setEstimatedPages}
-          />
-        </div>
+            <CvPreview
+              data={data}
+              templateId={templateId}
+              paperSize={paperSize}
+              onPageEstimate={setEstimatedPages}
+            />
+          </div>
+        </>
       ) : (
         <BuilderSkeleton />
       )}
 
       <PrintPortal data={data} templateId={templateId} paperSize={paperSize} />
     </div>
+  );
+}
+
+/**
+ * Shown while a CV from another envelope version occupies storage. Saving is
+ * paused in this state, so the notice is the only place that explains why edits
+ * are not being written — and how to get out (Clear, the confirmed destructive
+ * path).
+ */
+function StorageConflictNotice() {
+  return (
+    <Alert className="border-amber-500/40 bg-amber-500/10">
+      <AlertTriangle className="text-amber-600 dark:text-amber-400" />
+      <AlertTitle>Newer CV saved in this browser</AlertTitle>
+      <AlertDescription>
+        <p>
+          A CV saved by a newer version of LynxDev is stored in this browser.
+          This version cannot read it, so the form below starts empty and saving
+          is paused so the newer copy is not overwritten. To start over, use
+          Clear (with the confirmation) — that deletes the newer copy from this
+          browser.
+        </p>
+      </AlertDescription>
+    </Alert>
   );
 }
 

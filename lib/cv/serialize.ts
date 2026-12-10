@@ -13,8 +13,11 @@
  * Guarantees (all pinned by `tests/cv-serialize.test.ts`):
  * - `parseCvPayload` never throws, for any input (including `null`, malformed
  *   JSON, wrong shapes, and multi-megabyte strings).
- * - A string larger than {@link MAX_PAYLOAD_CHARS} is rejected before
- *   `JSON.parse`, so an oversized payload is not parsed just to be thrown away.
+ * - A string larger than {@link MAX_PAYLOAD_CHARS} is rejected before the string
+ *   is scanned at all: the `length` check runs before `trim()` and before
+ *   `JSON.parse`, so an oversized payload costs one length comparison and
+ *   nothing that copies or walks the string. That ordering matters for the
+ *   import path, which can hand this function an entire file in one call.
  * - A `version` greater than {@link CV_STORAGE_VERSION} is refused rather than
  *   best-effort parsed. A newer version may have moved or reinterpreted fields;
  *   silently mangling a CV is worse than refusing it.
@@ -224,18 +227,23 @@ function invalidResult(issues: z.ZodIssue[]): CvParseResult {
  */
 export function parseCvPayload(raw: string | null): CvParseResult {
   try {
-    if (raw === null || raw.trim() === "") {
+    if (raw === null) {
       return { ok: false, reason: "empty", message: "No saved CV was found." };
     }
 
-    // Size gate before parsing: a huge string must not be JSON-parsed just to
-    // be rejected.
+    // Size gate first, before `trim()` (which copies the whole string) and
+    // before `JSON.parse`. An oversized payload costs one comparison, not a
+    // walk over a file the import path handed us.
     if (raw.length > MAX_PAYLOAD_CHARS) {
       return {
         ok: false,
         reason: "too-large",
         message: `The CV file is too large (max ${MAX_PAYLOAD_CHARS} characters).`,
       };
+    }
+
+    if (raw.trim() === "") {
+      return { ok: false, reason: "empty", message: "No saved CV was found." };
     }
 
     let parsed: unknown;

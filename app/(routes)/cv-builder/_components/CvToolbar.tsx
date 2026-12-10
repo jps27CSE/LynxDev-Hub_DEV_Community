@@ -33,6 +33,12 @@ type Props = {
   saveState: CvSaveState;
   hydrated: boolean;
   /**
+   * Writes are paused because another envelope version occupies storage. The
+   * indicator must say so: "Autosave on" beside a notice that says saving is
+   * paused is the kind of contradiction users stop reading.
+   */
+  savingPaused: boolean;
+  /**
    * `hasCvContent(data)`, passed down so this component stays presentational.
    * Decides whether "Load example" asks first.
    */
@@ -57,6 +63,7 @@ export default function CvToolbar({
   onClear,
   saveState,
   hydrated,
+  savingPaused,
   hasContent,
 }: Props) {
   const activeTemplate = getCvTemplate(templateId);
@@ -75,7 +82,11 @@ export default function CvToolbar({
             {activeTemplate.description}
           </p>
         </div>
-        <SaveIndicator state={saveState} hydrated={hydrated} />
+        <SaveIndicator
+          state={saveState}
+          hydrated={hydrated}
+          savingPaused={savingPaused}
+        />
       </div>
 
       <div
@@ -220,9 +231,11 @@ export default function CvToolbar({
 function SaveIndicator({
   state,
   hydrated,
+  savingPaused,
 }: {
   state: CvSaveState;
   hydrated: boolean;
+  savingPaused: boolean;
 }) {
   // `error` is exactly one condition today: the CV does not pass the same gate
   // `loadCv` applies, so it is not written. Storage failures cannot be observed
@@ -233,29 +246,35 @@ function SaveIndicator({
         text: "Loading your saved CV…",
         className: "text-muted-foreground",
       }
-    : state === "error"
+    : savingPaused
       ? {
           icon: <AlertTriangle />,
-          text: "Not saved yet — fix the highlighted dates and it saves automatically. Your edits stay in this tab.",
+          text: "Saving paused — a CV from a newer version is stored here. Clear it to save again.",
           className: "text-amber-600 dark:text-amber-400",
         }
-      : state === "saving"
+      : state === "error"
         ? {
-            icon: <Loader2 className="animate-spin" />,
-            text: "Saving…",
-            className: "text-muted-foreground",
+            icon: <AlertTriangle />,
+            text: "Not saved yet — fix the highlighted dates and it saves automatically. Your edits stay in this tab.",
+            className: "text-amber-600 dark:text-amber-400",
           }
-        : state === "saved"
+        : state === "saving"
           ? {
-              icon: <Check />,
-              text: "Saved in this browser",
+              icon: <Loader2 className="animate-spin" />,
+              text: "Saving…",
               className: "text-muted-foreground",
             }
-          : {
-              icon: <Save />,
-              text: "Autosave on — changes save half a second after you stop typing.",
-              className: "text-muted-foreground",
-            };
+          : state === "saved"
+            ? {
+                icon: <Check />,
+                text: "Saved in this browser",
+                className: "text-muted-foreground",
+              }
+            : {
+                icon: <Save />,
+                text: "Autosave on — changes save half a second after you stop typing.",
+                className: "text-muted-foreground",
+              };
 
   return (
     <p

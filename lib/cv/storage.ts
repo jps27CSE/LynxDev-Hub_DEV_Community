@@ -17,11 +17,16 @@
  *   throws.
  * - `saveCv` and `clearCv` fail silently (quota / privacy mode), matching the
  *   `lib/roadmap-progress.ts` pattern. In-memory editor state still works.
- * - A corrupt, invalid, unsupported-version, or oversized stored value never
- *   crashes the caller. `loadCv` reports it as `recovered` so the UI can toast
- *   once, and it removes the bad key so the next load is a clean `empty` (not a
- *   repeated recovery). The bad key is cleared best-effort; a storage error
- *   during that cleanup is swallowed.
+ * - A corrupt, invalid, or oversized stored value never crashes the caller.
+ *   `loadCv` reports it as `recovered`, removes the bad key (best-effort; a
+ *   storage error during cleanup is swallowed) so the next load is a clean
+ *   `empty`, and the UI can toast once.
+ * - A stored value written by a different envelope version is kept, not
+ *   cleared: `loadCv` reports `unsupported` with empty data. A newer build's CV
+ *   is valid data this build cannot read, and deleting it would turn a rollback
+ *   into data loss. A stored `""`/whitespace value is likewise kept and reported
+ *   as `empty` — blank is not damage. The caller must pause writes on
+ *   `unsupported` so it is not overwritten either.
  * - A legacy bare-object payload is migrated in memory and the migrated
  *   envelope is written back (one-way) so migration happens once.
  * - `importCvJson` validates but NEVER writes storage; the caller decides when
@@ -35,7 +40,12 @@ import type { CvData } from "../../config/cv/types";
 /** Versioned storage key (plan §2 D2). Bump only with a migration path. */
 export const CV_STORAGE_KEY = "lynxdev:cv:v1";
 
-export type CvLoadStatus = "empty" | "loaded" | "migrated" | "recovered";
+export type CvLoadStatus =
+  | "empty"
+  | "loaded"
+  | "migrated"
+  | "recovered"
+  | "unsupported";
 
 export type CvLoadResult = {
   data: CvData;
@@ -92,11 +102,15 @@ function removeRaw(storage: StorageLike): void {
 /**
  * Read the saved CV from localStorage.
  *
- * - missing key      -> empty (fresh start)
- * - valid envelope   -> loaded
- * - legacy bare obj  -> migrated (and the migrated envelope is persisted back)
- * - corrupt/invalid/unsupported-version/too-large -> recovered (bad key cleared
- *   best-effort so the toast is a one-time signal, not a loop)
+ * - missing key                -> empty (fresh start)
+ * - empty/whitespace string    -> empty (kept; blank is not damage, no toast)
+ * - valid envelope             -> loaded
+ * - legacy bare obj            -> migrated (and the migrated envelope is
+ *   persisted back)
+ * - corrupt/invalid/too-large  -> recovered (bad key cleared best-effort so the
+ *   toast is a one-time signal, not a loop)
+ * - unsupported-version        -> unsupported (key kept untouched; the caller
+ *   pauses writes so a rollback cannot erase a newer build's CV)
  */
 export function loadCv(): CvLoadResult {
   const storage = getStorage();
@@ -108,6 +122,19 @@ export function loadCv(): CvLoadResult {
   const result = parseCvPayload(raw);
 
   if (!result.ok) {
+    if (result.reason === "empty") {
+      // `null` was handled above, so this is `""` or whitespace. There is
+      // nothing to recover and nothing worth clearing — report empty, keep it.
+      return { data: createEmptyCv(), status: "empty" };
+    }
+
+    if (result.reason === "unsupported-version") {
+      // Valid data from an envelope version this build cannot read. Deleting it
+      // would turn a rollback into data loss, so the key stays; the caller must
+      // pause writes until the user clears it deliberately.
+      return { data: createEmptyCv(), status: "unsupported" };
+    }
+
     // The stored value is unusable. Clear it so a subsequent load sees a clean
     // "empty" state rather than recovering (and toasting) on every visit. The
     // clear is best-effort; the returned status still signals recovery.

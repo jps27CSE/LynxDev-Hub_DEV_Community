@@ -7,10 +7,12 @@
  * No DOM/jsdom: `globalThis.window` and `globalThis.localStorage` are stubbed
  * with a small in-memory `Storage` implementation and restored after each
  * test. The tests pin the contract the editor relies on: SSR no-ops, silent
- * quota failures, corrupted/invalid/oversized/future-version values recover to
- * a clean empty state (and clear the bad key so recovery is one-time), legacy
- * bare objects migrate and are written back as a versioned envelope, and
- * `importCvJson` validates without ever touching storage.
+ * quota failures, corrupted/invalid/oversized values recover to a clean empty
+ * state (and clear the bad key so recovery is one-time), a future-version value
+ * is kept untouched and reported as `unsupported`, an empty string stays
+ * `empty` and keeps its key, legacy bare objects migrate and are written back as
+ * a versioned envelope, and `importCvJson` validates without ever touching
+ * storage.
  */
 
 import assert from "node:assert/strict";
@@ -199,7 +201,23 @@ test("loadCv recovers from an oversized stored payload and clears the bad key", 
   assert.equal(storedRaw(), null);
 });
 
-test("loadCv recovers from an unsupported future version and clears the bad key", () => {
+test("loadCv keeps an unsupported future-version payload untouched and reports 'unsupported'", () => {
+  const future = JSON.stringify({
+    version: CV_STORAGE_VERSION + 1,
+    updatedAt: "x",
+    data: sampleCv(),
+  });
+  g.localStorage?.setItem(CV_STORAGE_KEY, future);
+
+  const result = loadCv();
+  assert.equal(result.status, "unsupported");
+  assert.deepEqual(result.data, createEmptyCv());
+  // A newer build's CV is valid data this build cannot read — it must survive
+  // so a rollback does not erase it.
+  assert.equal(storedRaw(), future);
+});
+
+test("a second loadCv after an unsupported load still reports 'unsupported' (the data survived)", () => {
   g.localStorage?.setItem(
     CV_STORAGE_KEY,
     JSON.stringify({
@@ -209,10 +227,19 @@ test("loadCv recovers from an unsupported future version and clears the bad key"
     }),
   );
 
+  assert.equal(loadCv().status, "unsupported");
+  // If the key had been cleared, the next load would be a clean `empty`.
+  assert.equal(loadCv().status, "unsupported");
+});
+
+test("loadCv reports an empty stored string as 'empty' and keeps the key", () => {
+  g.localStorage?.setItem(CV_STORAGE_KEY, "");
+
   const result = loadCv();
-  assert.equal(result.status, "recovered");
+  assert.equal(result.status, "empty");
   assert.deepEqual(result.data, createEmptyCv());
-  assert.equal(storedRaw(), null);
+  // Blank is not damage: the key is kept rather than cleared.
+  assert.equal(storedRaw(), "");
 });
 
 test("loadCv migrates a legacy bare-object payload and writes back a versioned envelope", () => {

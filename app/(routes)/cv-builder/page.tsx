@@ -32,8 +32,9 @@ export default function CvBuilderPage() {
         </h1>
         <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
           Build a CV resume parsers can read: one column, real text, standard
-          headings, no icons or layout tables. The preview below uses sample
-          data — editing and browser-only saving arrive next.
+          headings, no icons or layout tables. Edit on the left, fix what the
+          review panel flags, then print or save as PDF. Everything stays in
+          this browser.
         </p>
       </header>
 
