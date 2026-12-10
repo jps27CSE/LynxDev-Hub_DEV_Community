@@ -26,10 +26,12 @@
  * `YYYY-MM` or `null`, so an empty month from a native month input is
  * normalised to `null` for `end`, project dates and education dates. The one
  * exception is `experience.start`, which has no `null` state — a blank start is
- * kept as `""` and {@link isCvSavable} refuses to write the draft until a month
- * is chosen.
+ * kept as `""` and stored as-is. That is a draft, not corruption: the review
+ * engine reports it as `experience.missing-start`, so refusing to save it (the
+ * first design) only froze autosave for the whole CV.
  *
- * The one non-array function is {@link isCvSavable}, explained at its source.
+ * The one non-array function is {@link inspectCvSavability}, explained at its
+ * source.
  */
 
 import {
@@ -42,7 +44,7 @@ import {
   type CvProjectItem,
   type CvSkillGroup,
 } from "@/config/cv/types";
-import { parseCvPayload, serializeCv } from "./serialize";
+import { MAX_PAYLOAD_CHARS, parseCvPayload, serializeCv } from "./serialize";
 
 /** Sections whose entries can hold a `bullets` list. */
 export type BulletSection = "experience" | "projects";
@@ -147,9 +149,9 @@ export function updateContact(data: CvData, patch: Partial<CvContact>): CvData {
 
 /**
  * A blank experience entry. `start` is `""` — the user has not chosen a month
- * yet — which is intentionally *not* saveable (see {@link isCvSavable}); the
- * editor reports "not saved" until it is filled instead of writing a CV the
- * loader would treat as corrupt.
+ * yet. That is a storable draft, not corruption: the parser accepts `""` and
+ * the review engine reports `experience.missing-start`. (An earlier design
+ * refused to save it, which froze autosave for the whole CV.)
  */
 export function createExperienceItem(): CvExperienceItem {
   return {
@@ -688,22 +690,51 @@ export function updateEducation(
 // ---------------------------------------------------------------------------
 
 /**
- * True when `data` would survive the same gate `loadCv` applies on read.
+ * The write gate: what the editor must know before autosaving.
  *
  * This looks out of place next to the array helpers, but it is the reason the
  * editor can autosave safely: `saveCv` never validates — it stringifies
  * whatever it is handed — while `loadCv` treats an unparseable stored value as
- * corrupt, deletes the key and reports `recovered`. So writing a legitimate
- * intermediate editor state (a new experience entry whose required start month
- * is still blank) would destroy the CV on the next visit, and the user would
- * see a "could not read your saved CV" toast for doing nothing wrong.
+ * corrupt, deletes the key and reports `recovered`. The gate is `serialize`'s
+ * own parser, so there is no second, drifting definition of "valid".
  *
- * The editor therefore asks this before every write and shows "not saved"
- * instead. The gate is `serialize`'s own parser, so there is no second,
- * drifting definition of "valid".
+ * A draft (an experience entry whose start month is blank) is *valid* now: the
+ * parser accepts `""` and review reports the gap. What remains here is genuine
+ * malformation and the size cap, and the two are reported separately because
+ * only one of them has a field to fix.
  */
+export type CvSavability =
+  | { ok: true }
+  | { ok: false; reason: "invalid" | "too-large"; message: string };
+
+/**
+ * Why a CV cannot be written, or `{ ok: true }`.
+ *
+ * `isCvSavable` used to be a boolean, which made two very different failures
+ * indistinguishable: a malformed value and a CV larger than the write cap both
+ * rendered as "fix the highlighted dates" — and the size case has no date
+ * finding to fix. The caller now gets the reason and a message it can show.
+ */
+export function inspectCvSavability(data: CvData): CvSavability {
+  const raw = serializeCv(data);
+  const parsed = parseCvPayload(raw);
+
+  if (parsed.ok) return { ok: true };
+
+  if (parsed.reason === "too-large") {
+    const sizeKb = Math.ceil(raw.length / 1024);
+    return {
+      ok: false,
+      reason: "too-large",
+      message: `This CV is ${sizeKb} KB, and a CV in this browser can be at most ${MAX_PAYLOAD_CHARS / 1024} KB. Shorten some bullets or remove an entry.`,
+    };
+  }
+
+  return { ok: false, reason: "invalid", message: parsed.message };
+}
+
 export function isCvSavable(data: CvData): boolean {
-  return parseCvPayload(serializeCv(data)).ok;
+  return inspectCvSavability(data).ok;
 }
 
 // ---------------------------------------------------------------------------

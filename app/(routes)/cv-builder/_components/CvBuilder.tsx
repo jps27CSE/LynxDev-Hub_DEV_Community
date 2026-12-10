@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { EXAMPLE_CV } from "@/config/cv/example";
 import { DEFAULT_TEMPLATE_ID } from "@/config/cv/templates";
 import type { CvData } from "@/config/cv/types";
-import { hasCvContent, isCvSavable } from "@/lib/cv/edit";
+import { hasCvContent, inspectCvSavability } from "@/lib/cv/edit";
 import { DEFAULT_PAPER_SIZE, type CvPaperSize } from "@/lib/cv/pages";
 import { reviewCv, summarizeFindings } from "@/lib/cv/review";
 import { createEmptyCv, MAX_PAYLOAD_CHARS } from "@/lib/cv/serialize";
@@ -83,6 +83,19 @@ const AUTOSAVE_DELAY_MS = 500;
  *   printing preference must not be able to make a CV unreadable, and an export
  *   must not impose a page size on whoever opens it.
  */
+/** What one attempt at writing the CV produced. */
+type PersistOutcome = "ok" | "invalid" | "too-large" | "paused";
+
+/** Maps a write attempt to the indicator state the toolbar renders. */
+function saveStateFor(outcome: PersistOutcome): CvSaveState {
+  if (outcome === "ok") return "saved";
+  if (outcome === "too-large") return "too-large";
+  // "invalid" and "paused" both mean nothing was written; the indicator shows
+  // the paused copy from its own prop, so "error" is only reachable for a
+  // malformed value.
+  return "error";
+}
+
 export default function CvBuilder() {
   const [templateId, setTemplateId] = useState<string>(DEFAULT_TEMPLATE_ID);
   const [paperSize, setPaperSize] = useState<CvPaperSize>(DEFAULT_PAPER_SIZE);
@@ -144,14 +157,19 @@ export default function CvBuilder() {
     }
   }, []);
 
-  /** Single write path. Returns whether the write was allowed, not the state. */
-  const persist = useCallback((next: CvData) => {
+  /**
+   * Single write path. Returns *why* it did not write, because "invalid" and
+   * "too large" need different words on screen — and only one of them has a
+   * field the user can go and fix.
+   */
+  const persist = useCallback((next: CvData): PersistOutcome => {
     // While another build's CV is stored, any write would destroy it. This is
     // the last line of defence; the autosave and flush paths also skip.
-    if (conflictRef.current) return false;
-    if (!isCvSavable(next)) return false;
+    if (conflictRef.current) return "paused";
+    const savability = inspectCvSavability(next);
+    if (!savability.ok) return savability.reason;
     saveCv(next);
-    return true;
+    return "ok";
   }, []);
 
   /** Clear the pending timer and write whatever the form currently holds. */
@@ -170,7 +188,7 @@ export default function CvBuilder() {
     // On unmount this is skipped (see `mountedRef`), but on a hidden
     // `visibilitychange` the tab comes back — leaving "Saving…" on screen
     // forever would be the visible result of flushing the timer away.
-    if (mountedRef.current) setSaveState(written ? "saved" : "error");
+    if (mountedRef.current) setSaveState(saveStateFor(written));
   }, [persist]);
 
   // Declared before the listener effect so its cleanup runs first and the
@@ -190,7 +208,8 @@ export default function CvBuilder() {
     setSaveState("saving");
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
-      setSaveState(persist(data) ? "saved" : "error");
+      const outcome = persist(data);
+      setSaveState(saveStateFor(outcome));
     }, AUTOSAVE_DELAY_MS);
 
     return () => {
@@ -263,6 +282,17 @@ export default function CvBuilder() {
    * itself exists in this browser's localStorage and nowhere else.
    */
   const handleExport = useCallback(() => {
+    // A backup must be restorable *by this build*, or it is not a backup. The
+    // first version exported whatever was on screen, including a draft the
+    // parser rejects, so the app handed out files it then refused to import.
+    const savability = inspectCvSavability(data);
+    if (!savability.ok) {
+      toast.error("This CV cannot be exported yet", {
+        description: `${savability.message} A backup taken now would not load back, so nothing was downloaded.`,
+      });
+      return;
+    }
+
     const blob = new Blob([exportCvJson(data)], {
       type: "application/json",
     });
@@ -326,8 +356,11 @@ export default function CvBuilder() {
     // `saveCv` directly here would bypass the conflict and validity gates.
     handleChange(pendingImport.data);
     setPendingImport(null);
+    // No save promise here: the write happens on the 500 ms debounce and the
+    // indicator owns that claim. Saying "saved" before storage has accepted it
+    // is the optimistic wording the review flagged.
     toast.success("CV imported", {
-      description: `${pendingImport.fileName} is now in the editor and will be saved in this browser.`,
+      description: `${pendingImport.fileName} is now in the editor.`,
     });
   }, [pendingImport, handleChange]);
 
@@ -437,6 +470,12 @@ function StorageConflictNotice() {
         <p className="mt-2">
           Import is disabled too: a file loaded now could not be saved. Clear
           first if you would rather start from a backup you downloaded earlier.
+        </p>
+        <p className="mt-2">
+          Download is disabled as well. It exports what is on screen, and in
+          this state the screen is empty — the newer CV cannot be read by this
+          build, so there is nothing it could put in the file. Copying it out
+          requires a build that can read it.
         </p>
       </AlertDescription>
     </Alert>

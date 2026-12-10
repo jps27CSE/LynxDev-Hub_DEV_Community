@@ -724,3 +724,54 @@ test("a payload failing three or fewer fields is reported in full, with no count
     assert.equal(result.message.includes("more)"), false);
   }
 });
+
+// ---------------------------------------------------------------------------
+// 2026-12-10 fix round: draft dates + envelope version detection
+// ---------------------------------------------------------------------------
+
+test("parseCvPayload accepts an empty experience.start as a draft (not corruption)", () => {
+  // The editor creates a row with start:"" and the review engine reports the
+  // gap. Treating it as invalid froze autosave and made exports un-importable.
+  const data = fullCv();
+  data.experience[0].start = "";
+  const result = parseCvPayload(serializeCv(data));
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.data.experience[0].start, "");
+    assert.equal(result.migrated, false);
+  }
+});
+
+test("parseCvPayload still rejects a malformed month (empty is not a wildcard)", () => {
+  const data = fullCv();
+  data.experience[0].start = "2024-3";
+  const result = parseCvPayload(serializeCv(data));
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.reason, "invalid");
+    assert.match(result.message, /start/);
+  }
+});
+
+test("parseCvPayload treats a non-numeric version as unsupported (keeps the CV)", () => {
+  // A string version used to fall through to the legacy branch and get deleted.
+  const raw = JSON.stringify({
+    version: "2",
+    updatedAt: "2026-12-10T00:00:00.000Z",
+    data: fullCv(),
+  });
+  const result = parseCvPayload(raw);
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.reason, "unsupported-version");
+  }
+});
+
+test("parseCvPayload treats a version key of the wrong type as unsupported, not legacy", () => {
+  // Even a number-as-string must not be parsed as data; only a real number is a
+  // readable envelope version.
+  const raw = JSON.stringify({ version: "1", data: createEmptyCv() });
+  const result = parseCvPayload(raw);
+  assert.equal(result.ok, false);
+  if (!result.ok) assert.equal(result.reason, "unsupported-version");
+});

@@ -291,7 +291,7 @@ None blocking. Deferred to a later plan if wanted: multiple named CVs (envelope 
 
 ---
 
-## 10. Task 7 record (implemented 2026-12-10, uncommitted pending manual test)
+## 10. Task 7 record (implemented 2026-12-10, committed `359bf9e`)
 
 **Shipped:** JSON export/import (`Download JSON`, `Import JSON` + hidden file input), import confirm dialog, paper-size persistence, and three library invariants. Task 4 had already shipped reset (Clear) and load-example behind `AlertDialog`, so Task 7 did not rebuild them.
 
@@ -319,7 +319,7 @@ None blocking. Deferred to a later plan if wanted: multiple named CVs (envelope 
 
 ---
 
-## 11. Task 8 record (implemented 2026-12-10, uncommitted pending manual test)
+## 11. Task 8 record (implemented 2026-12-10, committed `359bf9e`)
 
 **Shipped:** the sidebar entry, the plan/tracker record, and `diagrams/30-cv-builder.md`.
 
@@ -336,3 +336,37 @@ None blocking. Deferred to a later plan if wanted: multiple named CVs (envelope 
 **Gap, recorded rather than fixed:** the sidebar's `links` array is hand-maintained and **nothing asserts that each `href` resolves** — a typo renders a working-looking link that 404s, and neither `tsc` nor the build notices. This is the same drift class as the blog TOC gate (`npm run check:blog-toc`) and the template manifest test, but it would need `links` extracted to a testable module and a both-directions check against `app/**/page.tsx`. Deliberately out of scope for this task; `/cv-builder` was verified by clicking it.
 
 **Not proven here:** the Mermaid sources are not rendered by any gate in this repo — no Mermaid CLI is installed. They are hand-checked for render-safe labels; the first person to open the file in a renderer is the first verification.
+
+## 12. Fix round A–H (implemented 2026-12-10, uncommitted pending manual test)
+
+**Trigger:** security + QA review of `1b95982..359bf9e` (both PASS WITH ISSUES, no critical). The lead reproduced both headline defects before fixing.
+
+**Findings fixed (A–H):**
+- **A — draft start month is valid state.** `monthString` now accepts `""` (via `superRefine`) while keeping the exact malformed-month message (`must be a YYYY-MM month (e.g. 2024-03)`). `""` means "not chosen yet"; the review engine already reports `experience.missing-start` and `formatRange` renders nothing for it. This removed two measured costs of the old design: a single blank start froze autosave for the whole CV, and `exportCvJson` produced a file `importCvJson` rejected.
+- **B — write gate reports a reason.** Added `inspectCvSavability` (`{ ok: true } | { ok: false, reason: "invalid" | "too-large", message }`); `isCvSavable` delegates to it. The "too large" message carries the measured KB size and the 256 KB cap.
+- **C — export refuses non-round-trippable drafts.** `handleExport` gates on `inspectCvSavability` and toasts an error (no download) instead of producing a backup this build cannot import.
+- **D — conflict state is honest.** Download is disabled while `savingPaused` (`!hydrated || savingPaused`), the conflict notice explains that the screen is empty so there is nothing to export, and the Clear dialog copy is conditional (`savingPaused` → "this build cannot read or export it").
+- **E — any `version` key means "envelope".** `parseCvPayload` now treats an object with an own `version` property as an envelope; a non-numeric version returns `unsupported-version` (keeps the CV) instead of falling into the legacy branch that would be rejected and deleted by `loadCv`.
+- **F — migration write-back is size-guarded.** A legacy payload that fits the cap can grow past it once wrapped in an envelope; the migrated value is returned for the session but only written back when `migrated.length <= MAX_PAYLOAD_CHARS`. Skipping the write costs one repeated migration; writing it cost the CV.
+- **G — "Download current CV" in the import dialog no longer cancels the import.** It now exports and leaves the dialog open so the picked file can still be applied.
+- **H — import toast no longer promises a save.** The toast says "now in the editor"; the save indicator owns the persistence claim (the write is debounced 500 ms).
+
+**Files:** `lib/cv/serialize.ts`, `lib/cv/edit.ts`, `lib/cv/storage.ts`, `app/(routes)/cv-builder/_components/CvBuilder.tsx`, `app/(routes)/cv-builder/_components/CvToolbar.tsx`, `tests/cv-serialize.test.ts`, `tests/cv-edit.test.ts`, `tests/cv-storage.test.ts`.
+
+**Measured:** `npx tsc --noEmit` exit 0. Full suite **1028 pass / 154 suites / 0 fail** (baseline 1018). Prettier clean. `npm run build` clean with `/cv-builder` still prerendered (`○`).
+
+**Mutations observed red, restored byte-identically** (`serialize.ts` `847a923b…71d278b`, `storage.ts` `9454a64a…c1dbf75`, `edit.ts` `9916885b…c6bd743`, `CvBuilder.tsx` `954be067…5930dc2` before/after each):
+- `monthString` reverted to reject `""` → 4 failures (edit write-gate, serialize draft-accept, storage load-draft, storage import-draft).
+- `version` detection reverted to numeric-only → 3 failures (two serialize non-numeric-version cases, storage unsupported-kept case).
+- migration length guard removed → 1 failure (`loadCv migrates a legacy CV but does not write back when the envelope would exceed the cap`).
+- `inspectCvSavability` forced to `{ ok: true }` → 2 failures (malformed-start still refused, too-large reports size/not-date).
+- export gate removed in `CvBuilder.tsx` → **no node:test caught it** (expected: download firing / toast is not renderable under `node:test`; no DOM renderer in this repo). Restored; covered by manual check below.
+
+**Not proven here (manual, in Chrome):** download actually fires and is named; file picker / accept / same-file re-selection; dialog focus trap, Escape, and "Download current CV" leaving the import pending; an imported CV surviving reload through autosave; a too-large CV showing the "Too large to save" indicator (and refusing export) in the real UI; `version:"2"` stored value producing the paused/conflict state; dark mode; 375 px layout.
+
+**Manual test checklist (for the user):**
+1. Add an experience row, leave start month blank, type a company name → reload: the draft survives (no "could not read your saved CV" toast) and the review panel shows the missing-start finding.
+2. With that draft, click Download JSON → export is refused with a clear toast (no file downloaded). Fill the start month → export succeeds.
+3. Import the exported file back → confirm dialog shows; click "Download current CV" inside the dialog → a file downloads and the dialog stays open; then "Replace with import" applies it. Toast says "now in the editor" (no save promise).
+4. Simulate conflict: in DevTools set `localStorage["lynxdev:cv:v1"]` to `{"version":"2","data":{}}`, reload → banner shows "saving paused", Download JSON and Import JSON are disabled with reasons, Clear dialog warns there is no readable copy to download.
+5. Oversized-state indicator is not reachable through normal typing (schema limits sit under the cap after A), but the unit tests pin the reason/copy; confirm no regression on normal save indicator ("Saved in this browser" after an edit).
