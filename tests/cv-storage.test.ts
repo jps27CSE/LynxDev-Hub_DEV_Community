@@ -616,3 +616,133 @@ test("paper size no-ops without a storage host (SSR) and when storage throws", (
   assert.equal(loadPaperSize(), DEFAULT_PAPER_SIZE);
   assert.doesNotThrow(() => savePaperSize("letter"));
 });
+
+// ---------------------------------------------------------------------------
+// 2026-12-10 fix round: draft dates, oversized-migration guard, version guard
+// ---------------------------------------------------------------------------
+
+test("loadCv reads a stored CV whose experience.start is blank (draft, not corrupt)", () => {
+  // A user added an experience row and left the start month empty — a real
+  // in-progress state. The old parser rejected it, and loadCv deleted the key.
+  const data = sampleCv();
+  data.experience[0].start = "";
+  const storage = installStorage();
+  storage.setItem(CV_STORAGE_KEY, serializeCv(data));
+
+  const result = loadCv();
+
+  assert.equal(result.status, "loaded");
+  assert.equal(result.data.experience[0].start, "");
+  // The key must still be there (not deleted as "recovered").
+  assert.equal(typeof storage.getItem(CV_STORAGE_KEY), "string");
+});
+
+test("importCvJson accepts a draft with a blank experience.start", () => {
+  const data = sampleCv();
+  data.experience[0].start = "";
+  const raw = exportCvJson(data);
+  const result = importCvJson(raw);
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.data.experience[0].start, "");
+});
+
+test("loadCv keeps a non-numeric-version envelope as unsupported (does not delete it)", () => {
+  // Regression: version:"2" used to fall into the legacy branch, fail CvData
+  // validation, and be deleted as "corrupt". A rollback must not cost the CV.
+  const raw = JSON.stringify({
+    version: "2",
+    updatedAt: "2026-12-10T00:00:00.000Z",
+    data: sampleCv(),
+  });
+  const storage = installStorage();
+  storage.setItem(CV_STORAGE_KEY, raw);
+
+  const result = loadCv();
+
+  assert.equal(result.status, "unsupported");
+  assert.deepEqual(result.data, createEmptyCv());
+  assert.equal(storage.getItem(CV_STORAGE_KEY), raw);
+});
+
+test("loadCv migrates a legacy CV but does not write back when the envelope would exceed the cap", () => {
+  // A bare payload can fit under the cap while its versioned envelope (which
+  // adds ~60 chars) does not. Writing that envelope would make the next load
+  // see a too-large value and delete the key. The migrated data is still
+  // returned for this session; the key stays as the original bare payload.
+  const base = sampleCv();
+  // Fill with schema-valid content (within CV_LIMITS) to get near the cap.
+  base.projects = Array.from({ length: 30 }, (_, i) => ({
+    name: `Project number ${i}`,
+    link: "",
+    tech: ["TypeScript", "React", "Node"],
+    start: "2024-01",
+    end: null,
+    current: i === 0,
+    bullets: Array.from(
+      { length: 20 },
+      (_, j) => `Bullet ${i}-${j} ${"z".repeat(460)}`,
+    ),
+  }));
+  // Shrink until bare fits under cap.
+  const last = () => base.projects[base.projects.length - 1];
+  const lastBullet = () => last().bullets[last().bullets.length - 1];
+  while (JSON.stringify(base).length > MAX_PAYLOAD_CHARS) {
+    const lb = lastBullet();
+    if (lb.length > 20) {
+      last().bullets[last().bullets.length - 1] = lb.slice(0, -20);
+    } else if (last().bullets.length > 1) {
+      last().bullets.pop();
+    } else if (base.projects.length > 1) {
+      base.projects.pop();
+    } else {
+      throw new Error("could not shrink below cap");
+    }
+  }
+  // Now grow one char at a time until we land in the window:
+  // bare <= cap AND enveloped > cap.
+  for (let i = 0; i < 5000; i++) {
+    const bareNow = JSON.stringify(base);
+    const envNow = serializeCv(base);
+    if (
+      bareNow.length <= MAX_PAYLOAD_CHARS &&
+      envNow.length > MAX_PAYLOAD_CHARS
+    )
+      break;
+    if (envNow.length <= MAX_PAYLOAD_CHARS) {
+      // grow: extend last bullet (cap at 500 per schema)
+      const lb = lastBullet();
+      if (lb.length < 500) {
+        last().bullets[last().bullets.length - 1] = lb + "q";
+      } else if (last().bullets.length < 20) {
+        last().bullets.push("q".repeat(50));
+      } else {
+        // can't grow within schema limits; move target by shrinking then regrowing
+        break;
+      }
+    } else {
+      // both over - shrink
+      const lb = lastBullet();
+      if (lb.length > 1)
+        last().bullets[last().bullets.length - 1] = lb.slice(0, -1);
+      else break;
+    }
+  }
+
+  const bare = JSON.stringify(base);
+  const enveloped = serializeCv(base);
+  assert.ok(
+    bare.length <= MAX_PAYLOAD_CHARS && enveloped.length > MAX_PAYLOAD_CHARS,
+    `fixture did not land in the window (bare=${bare.length}, env=${enveloped.length}, cap=${MAX_PAYLOAD_CHARS})`,
+  );
+
+  const storage = installStorage();
+  storage.setItem(CV_STORAGE_KEY, bare);
+
+  const result = loadCv();
+
+  // The data is usable this session...
+  assert.equal(result.status, "migrated");
+  // ...but the over-cap envelope was NOT written back, so the original bare
+  // value (which this build can still read and migrate) remains.
+  assert.equal(storage.getItem(CV_STORAGE_KEY), bare);
+});

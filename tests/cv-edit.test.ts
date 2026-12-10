@@ -40,6 +40,7 @@ import {
   createSkillGroup,
   hasCvContent,
   isCvSavable,
+  inspectCvSavability,
   moveBullet,
   moveEducation,
   moveExperience,
@@ -693,13 +694,32 @@ describe("cv edit — write gate", () => {
     assert.equal(isCvSavable(cloneCv(EXAMPLE_CV)), true);
   });
 
-  it("refuses a new experience entry whose required start month is blank", () => {
-    // This is the state the editor passes through the moment "Add experience"
-    // is clicked. `saveCv` does not validate, and `loadCv` deletes a value it
-    // cannot parse, so writing this would destroy the CV on the next visit.
+  it("accepts a new experience entry whose start month is still blank", () => {
+    // Changed deliberately after the 2026-12-10 review. Refusing this state
+    // looked safe — `loadCv` deletes what it cannot parse — but it had two
+    // measured costs: one blank date froze autosave for the *whole* CV, and
+    // `exportCvJson` produced a file `importCvJson` then rejected. `""` means
+    // "not chosen yet"; review reports `experience.missing-start`.
     const data = addExperience(createEmptyCv());
 
+    assert.equal(isCvSavable(data), true);
+    assert.deepEqual(inspectCvSavability(data), { ok: true });
+  });
+
+  it("still refuses a start month that is malformed rather than blank", () => {
+    // "" is a draft; "2024-13" is a lie. The editor's month input can only
+    // produce the former, so this shape arrives from a hand-edited file.
+    const data = updateExperience(addExperience(createEmptyCv()), 0, {
+      start: "2024-13",
+    });
+
     assert.equal(isCvSavable(data), false);
+    const result = inspectCvSavability(data);
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.reason, "invalid");
+      assert.match(result.message, /start/);
+    }
   });
 
   it("accepts the same entry once a start month is chosen", () => {
@@ -708,6 +728,36 @@ describe("cv edit — write gate", () => {
     });
 
     assert.equal(isCvSavable(data), true);
+  });
+
+  it("reports 'too-large' with a size, not a date to go and fix", () => {
+    // The schema's own maximum (30 entries x 20 bullets x 500 chars) serialises
+    // to ~310 KB, past the 256 KB cap. The old boolean gate rendered that as
+    // "fix the highlighted dates", and `reviewCv` emits no such finding — the
+    // reported state told the user to repair something that did not exist.
+    const huge: CvData = {
+      ...createEmptyCv(),
+      experience: Array.from({ length: CV_LIMITS.maxEntries }, () => ({
+        company: "Co",
+        role: "Role",
+        location: "City",
+        start: "2024-01",
+        end: null,
+        current: true,
+        bullets: Array.from({ length: CV_LIMITS.maxBullets }, () =>
+          "y".repeat(CV_LIMITS.bullet),
+        ),
+      })),
+    };
+
+    const result = inspectCvSavability(huge);
+
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.reason, "too-large");
+      assert.match(result.message, /\d+ KB/);
+      assert.match(result.message, /at most 256 KB/);
+    }
   });
 });
 

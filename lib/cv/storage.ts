@@ -38,7 +38,12 @@
  * - No PII is logged.
  */
 
-import { createEmptyCv, parseCvPayload, serializeCv } from "./serialize";
+import {
+  MAX_PAYLOAD_CHARS,
+  createEmptyCv,
+  parseCvPayload,
+  serializeCv,
+} from "./serialize";
 import { DEFAULT_PAPER_SIZE, isCvPaperSize, type CvPaperSize } from "./pages";
 import type { CvData } from "../../config/cv/types";
 
@@ -164,7 +169,16 @@ export function loadCv(): CvLoadResult {
   if (result.migrated) {
     // Persist the migrated envelope so migration is one-way. A write failure is
     // silent; the migrated data is still returned for this session.
-    writeAt(storage, CV_STORAGE_KEY, serializeCv(result.data));
+    //
+    // The length check is not paranoia: a bare legacy payload may sit within
+    // the cap, while the envelope adds ~55 characters around it. Writing that
+    // over-cap value would make the *next* load classify it `too-large`, take
+    // the `recovered` branch and delete the CV it had just accepted. Skipping
+    // the write costs one repeated migration; performing it can cost the CV.
+    const migrated = serializeCv(result.data);
+    if (migrated.length <= MAX_PAYLOAD_CHARS) {
+      writeAt(storage, CV_STORAGE_KEY, migrated);
+    }
     return { data: result.data, status: "migrated" };
   }
 

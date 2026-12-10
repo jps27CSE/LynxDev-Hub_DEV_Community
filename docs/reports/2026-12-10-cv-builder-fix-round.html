@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CV Builder — Fix Round A–H (2026-12-10)</title>
+  <style>
+    body { font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif; line-height: 1.55; margin: 2rem auto; max-width: 980px; padding: 0 1rem; color: #111; }
+    h1,h2,h3 { line-height: 1.2; }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.95em; }
+    pre { background: #f6f8fa; padding: 1rem; overflow-x: auto; border-radius: 8px; }
+    table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+    th, td { border: 1px solid #d0d7de; padding: 0.5rem 0.65rem; text-align: left; vertical-align: top; }
+    th { background: #f6f8fa; }
+    .ok { color: #116329; font-weight: 600; }
+    .warn { color: #9a6700; font-weight: 600; }
+    .mut { color: #8250df; font-weight: 600; }
+    small { color: #57606a; }
+  </style>
+</head>
+<body>
+  <h1>CV Builder — Fix Round A–H</h1>
+  <p><strong>Date:</strong> 2026-12-10<br/>
+     <strong>Branch:</strong> <code>feature/cv-builder</code> (uncommitted, pending manual test)<br/>
+     <strong>Baseline:</strong> <code>359bf9e</code> (Tasks 1–8 committed) + post-review round<br/>
+     <strong>Trigger:</strong> security + QA review of <code>1b95982..359bf9e</code> — both <strong>PASS WITH ISSUES</strong> (no critical). Lead reproduced both headline defects before fixing.</p>
+
+  <h2>What was broken (reproduced)</h2>
+  <ul>
+    <li><strong>Draft autosave/export deadlock.</strong> <code>addExperience(createEmptyCv())</code> produced <code>start:""</code>; <code>isCvSavable</code> rejected it, so autosave never wrote the CV and <code>exportCvJson</code> emitted a file <code>importCvJson</code> rejected (<code>experience.0.start: must be a YYYY-MM month (e.g. 2024-03)</code>). Measured: <code>isCvSavable(addExperience(createEmptyCv())) === false</code>; round-trip of that draft failed import.</li>
+    <li><strong>Schema-cap vs write-cap mismatch.</strong> <code>MAX_PAYLOAD_CHARS</code> = 262,144 but the schema-valid max shape serialises to ~785 KB (experience-only ~310 KB). A schema-valid CV could be unsavable; the old indicator blamed "highlighted dates".</li>
+    <li><strong>Version detection.</strong> <code>typeof parsed.version === "number"</code> let <code>{"version":"2",…}</code> fall into the legacy branch, fail <code>CvDataSchema</code>, and be deleted by <code>loadCv</code> as "recovered".</li>
+    <li><strong>Conflict/UX lies.</strong> Download stayed enabled during the <code>unsupported</code> conflict (exporting an empty CV while the dialog claimed "download a copy first"); import-dialog "Download current CV" cancelled the import; the import toast promised a save the indicator had not confirmed.</li>
+  </ul>
+
+  <h2>Fixes (A–H)</h2>
+  <table>
+    <tr><th>ID</th><th>Change</th><th>Effect</th></tr>
+    <tr><td>A</td><td><code>monthString</code> accepts <code>""</code> via <code>superRefine</code> (keeps exact malformed-month message)</td><td>Blank start is a draft, not corruption. Autosave/export/import accept a new experience row; review reports <code>experience.missing-start</code>; <code>formatRange</code> already rendered nothing.</td></tr>
+    <tr><td>B</td><td><code>inspectCvSavability</code> returns reason (<code>invalid</code> | <code>too-large</code>) + measured-KB message; <code>isCvSavable</code> delegates</td><td>UI can tell "fix a field" from "too big to store"; no second definition of validity.</td></tr>
+    <tr><td>C</td><td><code>handleExport</code> gates on savability</td><td>Refuses (toast, no download) instead of producing a file this build cannot import.</td></tr>
+    <tr><td>D</td><td>Download disabled when <code>savingPaused</code>; conflict notice + Clear dialog copy conditional</td><td>No "export nothing" path; copy no longer instructs an impossible backup.</td></tr>
+    <tr><td>E</td><td>Envelope = own <code>version</code> property of any type; non-number → <code>unsupported-version</code></td><td><code>"2"</code>/future shapes are kept (not deleted) and treated as the conflict case.</td></tr>
+    <tr><td>F</td><td>Migration write-back skipped when <code>serializeCv(result.data).length &gt; MAX_PAYLOAD_CHARS</code></td><td>A bare-within-cap / envelope-over-cap value is migrated for the session but not written back as an undeletable "too-large".</td></tr>
+    <tr><td>G</td><td>Import dialog "Download current CV" no longer calls <code>onCancelImport</code></td><td>Backup downloads and the picked file remains pending.</td></tr>
+    <tr><td>H</td><td>Import success toast reworded</td><td>No "saved" promise before the debounced write; the indicator owns that claim.</td></tr>
+  </table>
+
+  <h2>Files changed</h2>
+  <ul>
+    <li><code>lib/cv/serialize.ts</code> — <code>monthString</code> superRefine (accept <code>""</code>), envelope detection by <code>version</code> key presence.</li>
+    <li><code>lib/cv/edit.ts</code> — <code>inspectCvSavability</code>/<code>CvSavability</code>, updated doc/comments, <code>isCvSavable</code> delegates.</li>
+    <li><code>lib/cv/storage.ts</code> — migration oversize guard (<code>MAX_PAYLOAD_CHARS</code>).</li>
+    <li><code>app/(routes)/cv-builder/_components/CvBuilder.tsx</code> — reasoned <code>persist</code>/<code>saveStateFor</code>, export gate, import toast copy, conflict notice copy.</li>
+    <li><code>app/(routes)/cv-builder/_components/CvToolbar.tsx</code> — <code>too-large</code> save state, Download disabled while paused, conditional Clear copy, "Download current CV" keeps dialog open.</li>
+    <li>Tests: <code>tests/cv-serialize.test.ts</code>, <code>tests/cv-edit.test.ts</code>, <code>tests/cv-storage.test.ts</code>.</li>
+  </ul>
+
+  <h2>Verification</h2>
+  <ul>
+    <li><code>npx tsc --noEmit</code> — <span class="ok">exit 0</span>.</li>
+    <li><code>npm test</code> — <span class="ok">1028 pass / 154 suites / 0 fail</span> (baseline 1018).</li>
+    <li><code>npx prettier --check</code> (touched files) — <span class="ok">clean</span>.</li>
+    <li><code>npm run build</code> — <span class="ok">clean</span>; <code>/cv-builder</code> prerendered (<code>○</code>).</li>
+  </ul>
+
+  <h2>Mutation evidence (red → restored byte-identically)</h2>
+  <table>
+    <tr><th>Mutation</th><th>Observed</th><th>Restored hash</th></tr>
+    <tr><td><code>monthString</code> reverted to reject <code>""</code></td><td class="mut">4 failures</td><td><code>serialize.ts 847a923b…71d278b</code></td></tr>
+    <tr><td>version detection reverted to numeric-only</td><td class="mut">3 failures</td><td><code>serialize.ts 847a923b…71d278b</code></td></tr>
+    <tr><td>migration length guard removed</td><td class="mut">1 failure</td><td><code>storage.ts 9454a64a…c1dbf75</code></td></tr>
+    <tr><td><code>inspectCvSavability</code> forced to <code>{ ok: true }</code></td><td class="mut">2 failures</td><td><code>edit.ts 9916885b…c6bd743</code></td></tr>
+    <tr><td>export gate removed in <code>CvBuilder.tsx</code></td><td class="warn">0 failures (NOT caught by node:test — no DOM/renderer; UI-only)</td><td><code>CvBuilder.tsx 954be067…5930dc2</code></td></tr>
+  </table>
+  <p><small>Backups kept under <code>/tmp/opencode/</code> during the round; each file restored with <code>cp</code> and verified by <code>sha256sum</code>. No <code>git checkout --</code> on the dirty tree.</small></p>
+
+  <h2>Not proven here (manual Chrome gate)</h2>
+  <ul>
+    <li>Download actually fires and lands with the <code>.json</code> name; file picker / <code>accept</code> / same-file re-selection.</li>
+    <li>Import dialog focus trap, Escape, and "Download current CV" leaving the file pending; imported CV survives reload through autosave.</li>
+    <li>Too-large indicator copy in the real UI (schema-valid max is under the cap after A, so the normal path no longer reaches it; unit test pins the reason/message).</li>
+    <li><code>{"version":"2",...}</code> in localStorage shows the paused banner and disables Download/Import as described.</li>
+    <li>Dark mode and 375 px layout (four-button toolbar row).</li>
+  </ul>
+
+  <h2>Manual test checklist</h2>
+  <ol>
+    <li>Add an Experience row, leave the start month blank, type a company name → reload: draft survives (no "could not read your saved CV" toast); review panel shows the missing-start finding.</li>
+    <li>With that draft, click <strong>Download JSON</strong> → export is refused with a clear toast (no file). Fill the start month → export downloads.</li>
+    <li>Import the exported file → confirm dialog opens; click <strong>Download current CV</strong> inside the dialog → a file downloads and the dialog stays open; then <strong>Replace with import</strong> applies it. Toast reads "now in the editor" (no save promise). After ~500 ms the indicator shows Saved.</li>
+    <li>DevTools: set <code>localStorage["lynxdev:cv:v1"]</code> to <code>{"version":"2","data":{}}</code>, reload → "saving paused" banner; <strong>Download JSON</strong> and <strong>Import JSON</strong> disabled with reasons; Clear dialog warns there is no readable copy to download.</li>
+    <li>Normal edit → indicator returns to "Saved in this browser"; paper/A4↔Letter and print unaffected.</li>
+  </ol>
+
+  <p><small>No git commit was made. Manual test + commit are yours.</small></p>
+</body>
+</html>

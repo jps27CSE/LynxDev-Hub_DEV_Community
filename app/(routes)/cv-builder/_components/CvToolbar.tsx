@@ -27,7 +27,7 @@ import { CV_TEMPLATES, getCvTemplate } from "@/config/cv/templates";
 import { CV_PAPER_SIZES, type CvPaperSize } from "@/lib/cv/pages";
 import { cn } from "@/lib/utils";
 
-export type CvSaveState = "idle" | "saving" | "saved" | "error";
+export type CvSaveState = "idle" | "saving" | "saved" | "error" | "too-large";
 
 type Props = {
   /** `string`, not the template id union — the renderer falls back on unknown ids. */
@@ -196,8 +196,12 @@ export default function CvToolbar({
           variant="outline"
           size="sm"
           onClick={onExport}
-          disabled={!hydrated}
-          title="Downloads a backup of this CV as a JSON file. It is the only backup — the CV itself is saved in this browser alone."
+          disabled={!hydrated || savingPaused}
+          title={
+            savingPaused
+              ? "Unavailable while a CV from a newer version is stored here"
+              : "Downloads a backup of this CV as a JSON file. It is the only backup — the CV itself is saved in this browser alone."
+          }
         >
           <Download className="size-4" />
           Download JSON
@@ -276,9 +280,9 @@ export default function CvToolbar({
             <AlertDialogHeader>
               <AlertDialogTitle>Clear this CV?</AlertDialogTitle>
               <AlertDialogDescription>
-                This deletes the copy saved in this browser and empties the
-                form. It cannot be undone — download a copy first if you need
-                one.
+                {savingPaused
+                  ? "This deletes the CV that a newer version of LynxDev saved in this browser. This build cannot read or export it, so there is no copy to download first. It cannot be undone."
+                  : "This deletes the copy saved in this browser and empties the form. It cannot be undone — download a copy first if you need one."}
               </AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
@@ -315,15 +319,11 @@ export default function CvToolbar({
           <AlertDialogFooter>
             {/* The escape hatch sits before the destructive action on purpose:
                 the moment a user hesitates here is the moment a backup is worth
-                taking. It exports what is on screen and cancels the import. */}
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                onExport();
-                onCancelImport();
-              }}
-            >
+                taking. It exports what is on screen and leaves the dialog open,
+                so the file they just picked can still be applied — the first
+                version cancelled the import, and the only way back was to pick
+                the same file again. */}
+            <Button type="button" variant="outline" onClick={onExport}>
               Download current CV
             </Button>
             <AlertDialogCancel>Keep my CV</AlertDialogCancel>
@@ -351,9 +351,12 @@ function SaveIndicator({
   hydrated: boolean;
   savingPaused: boolean;
 }) {
-  // `error` is exactly one condition today: the CV does not pass the same gate
-  // `loadCv` applies, so it is not written. Storage failures cannot be observed
-  // (`saveCv` swallows them by design), so nothing here claims otherwise.
+  // `error` means the CV does not pass the same gate `loadCv` applies, so it is
+  // not written. Storage failures (quota / private mode) still cannot be
+  // observed — `saveCv` swallows them — so the indicator does not claim one.
+  // `too-large` is separate from `error` on purpose: it has no field to fix,
+  // and the old shared copy sent users hunting for a date that was never the
+  // problem.
   const view: { icon: ReactNode; text: string; className: string } = !hydrated
     ? {
         icon: <Loader2 className="animate-spin" />,
@@ -366,29 +369,35 @@ function SaveIndicator({
           text: "Saving paused — a CV from a newer version is stored here. Clear it to save again.",
           className: "text-amber-600 dark:text-amber-400",
         }
-      : state === "error"
+      : state === "too-large"
         ? {
             icon: <AlertTriangle />,
-            text: "Not saved yet — fix the highlighted dates and it saves automatically. Your edits stay in this tab.",
+            text: "Too large to save — this CV exceeds the browser storage limit. Shorten some bullets or remove an entry. Your edits stay in this tab.",
             className: "text-amber-600 dark:text-amber-400",
           }
-        : state === "saving"
+        : state === "error"
           ? {
-              icon: <Loader2 className="animate-spin" />,
-              text: "Saving…",
-              className: "text-muted-foreground",
+              icon: <AlertTriangle />,
+              text: "Not saved yet — a field is incomplete or malformed. Your edits stay in this tab.",
+              className: "text-amber-600 dark:text-amber-400",
             }
-          : state === "saved"
+          : state === "saving"
             ? {
-                icon: <Check />,
-                text: "Saved in this browser",
+                icon: <Loader2 className="animate-spin" />,
+                text: "Saving…",
                 className: "text-muted-foreground",
               }
-            : {
-                icon: <Save />,
-                text: "Autosave on — changes save half a second after you stop typing.",
-                className: "text-muted-foreground",
-              };
+            : state === "saved"
+              ? {
+                  icon: <Check />,
+                  text: "Saved in this browser",
+                  className: "text-muted-foreground",
+                }
+              : {
+                  icon: <Save />,
+                  text: "Autosave on — changes save half a second after you stop typing.",
+                  className: "text-muted-foreground",
+                };
 
   return (
     <p

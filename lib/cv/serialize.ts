@@ -115,9 +115,26 @@ export function serializeCv(data: CvData, updatedAt?: string): string {
 // ---------------------------------------------------------------------------
 
 const shortText = (max: number) => z.string().max(max);
-const monthString = z
-  .string()
-  .refine(isValidMonth, { message: "must be a YYYY-MM month (e.g. 2024-03)" });
+/**
+ * `YYYY-MM`, or `""` meaning "not chosen yet".
+ *
+ * The empty case is deliberate, not leniency. The editor creates an experience
+ * row with a blank start, the review engine reports it as
+ * `experience.missing-start`, and the renderer already prints nothing for it
+ * (`formatRange` returns `""`). Treating it as corruption — which the first
+ * version of this schema did — had two measured costs: a single blank date
+ * froze autosave for the *whole* CV, and `exportCvJson` produced a file that
+ * `importCvJson` then rejected. A draft is a legitimate stored state; review is
+ * where it is called incomplete.
+ */
+const monthString = z.string().superRefine((value, ctx) => {
+  if (value !== "" && !isValidMonth(value)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "must be a YYYY-MM month (e.g. 2024-03)",
+    });
+  }
+});
 const optionalMonth = z
   .string()
   .refine(isValidMonth, { message: "must be a YYYY-MM month (e.g. 2024-03)" })
@@ -302,9 +319,21 @@ export function parseCvPayload(raw: string | null): CvParseResult {
       };
     }
 
-    // An envelope is identified by a numeric `version` field. Anything else is
-    // treated as a bare (legacy) CvData object.
-    if (typeof parsed.version === "number") {
+    // An envelope is identified by a `version` key of *any* type. Testing for a
+    // numeric version instead sent `{"version":"2", …}` down the legacy branch,
+    // where it failed CvData validation and `loadCv` deleted the key — turning
+    // a mixed-version rollback into data loss. A non-numeric version is
+    // unresolvable by this build, which is exactly the `unsupported` case: keep
+    // the value and stop writing.
+    if (Object.hasOwn(parsed, "version")) {
+      if (typeof parsed.version !== "number") {
+        return {
+          ok: false,
+          reason: "unsupported-version",
+          message:
+            "This CV was saved by a version of LynxDev that this build cannot read.",
+        };
+      }
       // Refuse future versions. A newer build may have moved or reinterpreted
       // fields; best-effort parsing would silently mangle the CV.
       if (parsed.version > CV_STORAGE_VERSION) {
