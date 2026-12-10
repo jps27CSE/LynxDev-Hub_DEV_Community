@@ -26,13 +26,19 @@ import {
   createPayload,
   serializeCv,
 } from "../lib/cv/serialize";
+import { EXAMPLE_CV } from "../config/cv/example";
+import { DEFAULT_PAPER_SIZE } from "../lib/cv/pages";
 import {
+  CV_PAPER_KEY,
   CV_STORAGE_KEY,
+  buildCvFileName,
   clearCv,
   exportCvJson,
   importCvJson,
   loadCv,
+  loadPaperSize,
   saveCv,
+  savePaperSize,
 } from "../lib/cv/storage";
 
 // ---------------------------------------------------------------------------
@@ -483,4 +489,130 @@ test("recovered load still reports recovered when clearing the bad key throws", 
   assert.deepEqual(result.data, createEmptyCv());
   // The bad key could not be removed — we still surfaced recovery (no throw).
   assert.equal(flaky.getItem(CV_STORAGE_KEY), "{broken");
+});
+
+// ---------------------------------------------------------------------------
+// Round trip (Task 7)
+// ---------------------------------------------------------------------------
+
+test("export -> import round-trips a full CV losslessly", () => {
+  const data = structuredClone(EXAMPLE_CV);
+  const result = importCvJson(exportCvJson(data));
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.deepEqual(result.data, data);
+  }
+});
+
+test("a rejected import leaves the saved CV exactly as it was", () => {
+  saveCv(EXAMPLE_CV);
+  const before = storedRaw();
+
+  const result = importCvJson(
+    JSON.stringify({ version: CV_STORAGE_VERSION, updatedAt: "x", data: {} }),
+  );
+
+  assert.equal(result.ok, false);
+  // Import never writes, so a file the user picked and we refused cannot cost
+  // them the CV they already had.
+  assert.equal(storedRaw(), before);
+  assert.deepEqual(loadCv().data, EXAMPLE_CV);
+});
+
+test("an all-whitespace import is refused as empty, not parsed", () => {
+  const result = importCvJson("   \n\t ");
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.match(result.message, /empty/i);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Export file name (pure)
+// ---------------------------------------------------------------------------
+
+function cvNamed(fullName: string): CvData {
+  const cv = sampleCv();
+  return { ...cv, contact: { ...cv.contact, fullName } };
+}
+
+test("buildCvFileName slugs the name and stamps the local date", () => {
+  assert.equal(
+    buildCvFileName(cvNamed("Alex Rivera"), new Date(2026, 11, 10)),
+    "cv-alex-rivera-2026-12-10.json",
+  );
+});
+
+test("buildCvFileName dates the file in the local calendar, not UTC", () => {
+  // 23:30 local on the 10th is already the 11th in UTC for every negative-offset
+  // zone, where `toISOString().slice(0, 10)` would name the file "tomorrow".
+  // This assertion is what goes red if that expression replaces the getters.
+  assert.equal(
+    buildCvFileName(cvNamed("Alex"), new Date(2026, 11, 10, 23, 30)),
+    "cv-alex-2026-12-10.json",
+  );
+});
+
+test("buildCvFileName strips diacritics and collapses punctuation", () => {
+  assert.equal(
+    buildCvFileName(cvNamed("  José  María  O'Neill!! "), new Date(2026, 0, 2)),
+    "cv-jose-maria-o-neill-2026-01-02.json",
+  );
+});
+
+test("buildCvFileName falls back to the date alone when there is no name", () => {
+  assert.equal(
+    buildCvFileName(cvNamed(""), new Date(2026, 0, 2)),
+    "cv-2026-01-02.json",
+  );
+  assert.equal(
+    buildCvFileName(cvNamed("   "), new Date(2026, 0, 2)),
+    "cv-2026-01-02.json",
+  );
+});
+
+test("buildCvFileName caps a pathological name so the file stays openable", () => {
+  const name = buildCvFileName(cvNamed("A".repeat(200)), new Date(2026, 0, 2));
+  assert.equal(name, `cv-${"a".repeat(40)}-2026-01-02.json`);
+});
+
+// ---------------------------------------------------------------------------
+// Paper size preference (outside the CV envelope)
+// ---------------------------------------------------------------------------
+
+test("paper size defaults when nothing is stored", () => {
+  assert.equal(loadPaperSize(), DEFAULT_PAPER_SIZE);
+});
+
+test("paper size round-trips through its own key, never the CV key", () => {
+  savePaperSize("letter");
+  assert.equal(loadPaperSize(), "letter");
+  assert.equal(g.localStorage?.getItem(CV_PAPER_KEY), "letter");
+  assert.equal(storedRaw(), null);
+});
+
+test("an unrecognised stored paper size falls back without rewriting the key", () => {
+  const storage = installStorage();
+  storage.setItem(CV_PAPER_KEY, "a3");
+  assert.equal(loadPaperSize(), DEFAULT_PAPER_SIZE);
+  // A read must not mutate what it could not understand — that would destroy
+  // the value a newer build wrote.
+  assert.equal(storage.getItem(CV_PAPER_KEY), "a3");
+});
+
+test("paper size no-ops without a storage host (SSR) and when storage throws", () => {
+  removeStorage();
+  assert.equal(loadPaperSize(), DEFAULT_PAPER_SIZE);
+  assert.doesNotThrow(() => savePaperSize("letter"));
+
+  const blocked = new MemoryStorage();
+  blocked.getItem = () => {
+    throw new Error("blocked");
+  };
+  blocked.setItem = () => {
+    throw new Error("blocked");
+  };
+  installStorage(blocked);
+  assert.equal(loadPaperSize(), DEFAULT_PAPER_SIZE);
+  assert.doesNotThrow(() => savePaperSize("letter"));
 });

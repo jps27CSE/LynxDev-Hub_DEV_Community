@@ -24,9 +24,14 @@
  * - Unknown keys are stripped (Zod's default object behaviour) so hostile or
  *   stale fields never reach the renderer or storage.
  * - Invalid input is reported with a field path and an expectation, never the
- *   offending value — a CV is PII and these messages can surface in logs/UI.
+ *   offending value — a CV is PII and these messages can surface in logs/UI. At
+ *   most three problems are listed, then "(+N more)": an import error is read by
+ *   a person choosing a file, not parsed by a script.
  * - For experience/projects, `current: true` forces `end: null`. The "Present"
  *   checkbox is the source of truth; a stale end must not print beside it.
+ * - `updatedAt` never rejects a payload: a malformed timestamp is normalised to
+ *   `null` rather than failing the parse, because deleting a CV over a field no
+ *   screen shows is a worse outcome than an unknown edit time.
  * - No string is trimmed or truncated. Over-long input is rejected rather than
  *   silently shortened, because a truncated bullet is data loss the user cannot
  *   see.
@@ -188,9 +193,25 @@ const cvDataSchema: z.ZodType<CvData> = z.object({
 
 const envelopeSchema = z.object({
   version: z.number().int(),
+  // Shape-typed only, never format-checked here: rejecting a malformed
+  // timestamp would turn a perfectly good CV into `recovered` — i.e. delete it
+  // over a field no screen displays. `parseCvPayload` normalises it instead
+  // (see `isIsoTimestamp`), so a consumer still gets a usable value or `null`.
   updatedAt: z.string(),
   data: z.unknown(),
 });
+
+/**
+ * `2026-12-09T10:20:30.000Z` or an offset form. Deliberately strict about the
+ * shape and nothing else: this is a tag we stamp, not a date we compute with,
+ * so it never passes through `Date` (D7).
+ */
+const ISO_TIMESTAMP =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+function isIsoTimestamp(value: string): boolean {
+  return ISO_TIMESTAMP.test(value);
+}
 
 // ---------------------------------------------------------------------------
 // Parsing
@@ -200,15 +221,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/**
+ * How many fields an import error names before it summarises. `{"contact":{}}`
+ * fails 14 checks; a toast listing all of them is a wall of text on a phone and
+ * buries the one the user should fix first.
+ */
+const MAX_REPORTED_ISSUES = 3;
+
 function formatIssues(issues: z.ZodIssue[]): string {
   // Format path + message only. Never include `issue.input` / received values —
   // a CV carries PII and this message can be logged or shown in the UI.
-  return issues
+  const shown = issues
+    .slice(0, MAX_REPORTED_ISSUES)
     .map((issue) => {
       const path = issue.path.length > 0 ? issue.path.join(".") : "cv";
       return `${path}: ${issue.message}`;
     })
     .join("; ");
+
+  const remaining = issues.length - MAX_REPORTED_ISSUES;
+  return remaining > 0 ? `${shown} (+${remaining} more)` : shown;
 }
 
 function invalidResult(issues: z.ZodIssue[]): CvParseResult {
@@ -228,7 +260,7 @@ function invalidResult(issues: z.ZodIssue[]): CvParseResult {
 export function parseCvPayload(raw: string | null): CvParseResult {
   try {
     if (raw === null) {
-      return { ok: false, reason: "empty", message: "No saved CV was found." };
+      return { ok: false, reason: "empty", message: "The CV data is empty." };
     }
 
     // Size gate first, before `trim()` (which copies the whole string) and
@@ -238,12 +270,17 @@ export function parseCvPayload(raw: string | null): CvParseResult {
       return {
         ok: false,
         reason: "too-large",
-        message: `The CV file is too large (max ${MAX_PAYLOAD_CHARS} characters).`,
+        // KB, not a character count: this string is read by a person choosing
+        // a file, and 262144 characters is not a number anyone can act on.
+        message: `The CV file is too large (limit ${MAX_PAYLOAD_CHARS / 1024} KB).`,
       };
     }
 
     if (raw.trim() === "") {
-      return { ok: false, reason: "empty", message: "No saved CV was found." };
+      // Neutral wording: this message reaches users through the import path
+      // (`loadCv` maps to a status and writes its own copy), so "no saved CV"
+      // would be describing the wrong thing.
+      return { ok: false, reason: "empty", message: "The CV data is empty." };
     }
 
     let parsed: unknown;
@@ -295,7 +332,11 @@ export function parseCvPayload(raw: string | null): CvParseResult {
         ok: true,
         data: dataResult.data,
         migrated: false,
-        updatedAt: env.data.updatedAt,
+        // A hand-edited or truncated timestamp is reported as unknown rather
+        // than passed through as if it were a date.
+        updatedAt: isIsoTimestamp(env.data.updatedAt)
+          ? env.data.updatedAt
+          : null,
       };
     }
 

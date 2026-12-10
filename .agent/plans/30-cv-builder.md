@@ -288,3 +288,51 @@ None blocking. Deferred to a later plan if wanted: multiple named CVs (envelope 
 **A mutation that proved nothing, recorded because it nearly passed as evidence.** The lead agent's first attempt replaced `totalSkillItems < 5`, which is not the code — the constant is `MIN_SKILL_ITEMS`. The replace silently found nothing, the suite ran green, and green looked like a passing mutation. The anchor check (`if (s === b) throw`) is what caught it. **A mutation whose anchor does not match is a no-op, and a no-op that reports green is worse than no check at all.**
 
 **Not proven by this task:** the review panel UI (Task 6) and the DOM page measurement (Task 5). `summary.too-long` uses a 95-char-per-line heuristic and `pages.too-many` only fires when a caller supplies `estimatedPages` — neither is a measurement of the rendered page. The engine also cannot tell whether an ATS can parse the PDF; it checks the advice, not the output.
+
+---
+
+## 10. Task 7 record (implemented 2026-12-10, uncommitted pending manual test)
+
+**Shipped:** JSON export/import (`Download JSON`, `Import JSON` + hidden file input), import confirm dialog, paper-size persistence, and three library invariants. Task 4 had already shipped reset (Clear) and load-example behind `AlertDialog`, so Task 7 did not rebuild them.
+
+**Files:** `lib/cv/storage.ts` (`buildCvFileName`, `CV_PAPER_KEY`, `loadPaperSize`, `savePaperSize`, `writeRaw` → `writeAt`), `lib/cv/serialize.ts` (`updatedAt` normalisation, issue cap, readable size message), `CvBuilder.tsx` (export/import handlers, pending-import state, paper persistence), `CvToolbar.tsx` (two buttons, hidden input, controlled dialog), `page.tsx` (one sentence), plus 16 new tests.
+
+**Decisions, each a deviation worth reviewing:**
+
+1. **`updatedAt` is normalised, not validated (the S3 finding, resolved differently).** Validating it in the schema would turn a valid CV into `recovered` — i.e. delete it — over a field no screen displays. `parseCvPayload` now returns the timestamp when it matches an ISO shape and `null` when it does not. Two tests pin it; adding `.datetime()` to `envelopeSchema` fails them, which is the intended red.
+2. **Issue messages are capped at three, then "(+N more)".** `{"contact":{}}` fails 14 checks and the import path shows this string in a toast; the uncapped version was a wall of text on a phone. Pinned by a test that asserts exactly three clauses.
+3. **Paper size lives under `lynxdev:cv:paper:v1`, outside the envelope.** Inside it, saving a printing preference would need a version bump (re-arming the `unsupported` conflict path) and an export made on Letter would impose a page size on its reader. An unrecognised stored value falls back to A4 *without* rewriting the key, so an older build reading a newer value destroys nothing.
+4. **Import is validated before it is applied, applied through `handleChange`, and confirmed in a dialog.** One writer, one gate, one debounce — an import behaves exactly like typing. A rejected file never touches the current CV (asserted: the stored value is byte-identical after a failed import).
+5. **The byte pre-check is an early refusal, not the gate.** `file.size` is bytes and UTF-8 never uses fewer bytes than code units, so it can never let an over-limit payload through; `importCvJson` remains the gate. Documented in-code because the two limits look interchangeable.
+6. **Object URL revoked after 1 s, not synchronously.** Firefox can drop a blob download whose URL is gone before it resolved; the same-task revoke worked in Chrome and was invisible in review.
+7. **The paused-import reason is visible text, not a `title`.** Browsers do not dispatch hover to a disabled control, so a tooltip on the disabled Import button is text nobody can read. The conflict notice carries the explanation.
+
+**Measured:** full suite **1002 → 1018** (154 suites, 7.2 s), `tsc --noEmit` exit 0, Prettier clean on all seven files, build clean with **`/cv-builder` still prerendered (`○`)**. `tests/cv-storage.test.ts` 39, `tests/cv-serialize.test.ts` 36.
+
+**Mutations observed red, restored byte-identically** (`serialize.ts` `c7d42616…53752b`, `storage.ts` `d2caa39c…b0d860` before and after each):
+- `isIsoTimestamp` → `return true` → *a malformed updatedAt is normalised to null…* fails
+- paper written into `CV_STORAGE_KEY` → *paper size round-trips through its own key…* fails (this also records a defect introduced and caught during the task: `writeRaw` took its key implicitly)
+- `buildCvFileName` dated with `toISOString().slice(0, 10)` → *dates the file in the local calendar…* fails **under `TZ=America/Los_Angeles` and stays green under `TZ=UTC`**, measured both ways. The assertion only bites in a negative-offset zone, which is exactly the bug it describes.
+- `MAX_REPORTED_ISSUES` `3 → 100` → *a payload failing many fields names three…* fails
+
+**Not proven here (manual, in Chrome):** the download actually firing and landing with the `.json` name; the file picker, `accept` filtering, same-file re-selection (`event.target.value = ""` is written but unexercised); the confirm dialog's focus trap, Escape, and its "Download current CV" escape hatch; an import surviving reload through autosave; the paper choice surviving reload; the now-four-button row at 375 px and in dark mode. `node:test` cannot click — there is no DOM renderer in this repo.
+
+---
+
+## 11. Task 8 record (implemented 2026-12-10, uncommitted pending manual test)
+
+**Shipped:** the sidebar entry, the plan/tracker record, and `diagrams/30-cv-builder.md`.
+
+**Files:** `app/(routes)/_components/Sidebar.tsx` (one import, one entry), `diagrams/30-cv-builder.md` (new), this record.
+
+**Decisions:**
+
+1. **The entry sits with `Editor`, not with the learning modules.** `CV Builder` is a tool that produces a document, not a course; the list now reads Dashboard → Courses → Interview → Problems → DSA → System Design → Roadmaps → Editor → CV Builder → Blog. Icon `FileUser`. Active state comes free from the shared `href` prefix check.
+2. **"Own `openGraph`/`twitter`" was already satisfied in Task 3.** `page.tsx` has declared its own `metadata`, `openGraph`, `twitter` and `robots: noindex` since the shell was built (the root-layout objects do not deep-merge — Known Debt), so Task 8 verified it rather than restating it. Nothing to change; saying so here so a future reader does not assume the block was added late.
+3. **Not added: a public link, a sitemap entry, or a dashboard card.** The tool is member-only and `noindex`; the sitemap deliberately omits it.
+
+**Measured:** `tsc --noEmit` exit 0, Prettier clean, `npm run build` clean with 251 static pages and `/cv-builder` still prerendered (`○`), full suite unchanged at **1018 / 154**.
+
+**Gap, recorded rather than fixed:** the sidebar's `links` array is hand-maintained and **nothing asserts that each `href` resolves** — a typo renders a working-looking link that 404s, and neither `tsc` nor the build notices. This is the same drift class as the blog TOC gate (`npm run check:blog-toc`) and the template manifest test, but it would need `links` extracted to a testable module and a both-directions check against `app/**/page.tsx`. Deliberately out of scope for this task; `/cv-builder` was verified by clicking it.
+
+**Not proven here:** the Mermaid sources are not rendered by any gate in this repo — no Mermaid CLI is installed. They are hand-checked for render-safe labels; the first person to open the file in a renderer is the first verification.

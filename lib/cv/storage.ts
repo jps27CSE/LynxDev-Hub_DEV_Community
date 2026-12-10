@@ -31,14 +31,28 @@
  *   envelope is written back (one-way) so migration happens once.
  * - `importCvJson` validates but NEVER writes storage; the caller decides when
  *   to replace the saved CV.
+ * - The paper size is a separate key (`CV_PAPER_KEY`), never part of the
+ *   envelope: a printing preference must not be able to make a CV unreadable,
+ *   and an export made on Letter must not impose a page size on its reader.
+ * - `exportCvJson` and `buildCvFileName` never touch storage.
  * - No PII is logged.
  */
 
 import { createEmptyCv, parseCvPayload, serializeCv } from "./serialize";
+import { DEFAULT_PAPER_SIZE, isCvPaperSize, type CvPaperSize } from "./pages";
 import type { CvData } from "../../config/cv/types";
 
 /** Versioned storage key (plan §2 D2). Bump only with a migration path. */
 export const CV_STORAGE_KEY = "lynxdev:cv:v1";
+
+/**
+ * Paper size lives outside the CV envelope on purpose. It is a printing
+ * preference, not part of the document: inside the envelope it would need a
+ * version bump, and an export made on Letter would carry a page size into
+ * someone else's A4 print. Storing it separately also means a stale value here
+ * can never make a CV unreadable.
+ */
+export const CV_PAPER_KEY = "lynxdev:cv:paper:v1";
 
 export type CvLoadStatus =
   | "empty"
@@ -83,9 +97,14 @@ function readRaw(storage: StorageLike): string | null {
   }
 }
 
-function writeRaw(storage: StorageLike, value: string): void {
+/**
+ * Silent write. Takes the key explicitly: an earlier single-key version let a
+ * second feature (paper size) write its value into the CV slot, which is the
+ * kind of bug that looks like "my CV turned into a piece of text".
+ */
+function writeAt(storage: StorageLike, key: string, value: string): void {
   try {
-    storage.setItem(CV_STORAGE_KEY, value);
+    storage.setItem(key, value);
   } catch {
     // Quota / privacy mode — fail silently; in-memory state still works.
   }
@@ -145,7 +164,7 @@ export function loadCv(): CvLoadResult {
   if (result.migrated) {
     // Persist the migrated envelope so migration is one-way. A write failure is
     // silent; the migrated data is still returned for this session.
-    writeRaw(storage, serializeCv(result.data));
+    writeAt(storage, CV_STORAGE_KEY, serializeCv(result.data));
     return { data: result.data, status: "migrated" };
   }
 
@@ -156,7 +175,7 @@ export function loadCv(): CvLoadResult {
 export function saveCv(data: CvData): void {
   const storage = getStorage();
   if (!storage) return;
-  writeRaw(storage, serializeCv(data));
+  writeAt(storage, CV_STORAGE_KEY, serializeCv(data));
 }
 
 /** Remove the saved CV. Never throws. */
@@ -188,4 +207,63 @@ export function importCvJson(raw: string): CvImportResult {
     return { ok: false, message: result.message };
   }
   return { ok: true, data: result.data };
+}
+
+// ---------------------------------------------------------------------------
+// Export file name
+// ---------------------------------------------------------------------------
+
+/** Long enough to identify a person, short enough for every file dialog. */
+const FILE_NAME_SLUG_MAX = 40;
+
+/**
+ * `cv-jane-doe-2026-12-10.json`. Pure: pass `now` to pin the date in a test.
+ *
+ * The date is the *local* calendar date. `toISOString().slice(0, 10)` is the
+ * UTC date, which is yesterday for anyone editing in the evening in a
+ * negative-offset zone — the same trap D7 avoids for CV dates. A file name is
+ * cosmetic, but a download dated tomorrow for a CV dated today reads as a bug.
+ */
+export function buildCvFileName(data: CvData, now: Date = new Date()): string {
+  const slug = data.contact.fullName
+    .normalize("NFKD")
+    // Strip combining marks so "José" slugs to `jose`, not `jose-`.
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, FILE_NAME_SLUG_MAX)
+    .replace(/-+$/, "");
+
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+
+  return slug ? `cv-${slug}-${stamp}.json` : `cv-${stamp}.json`;
+}
+
+// ---------------------------------------------------------------------------
+// Paper size preference
+// ---------------------------------------------------------------------------
+
+/**
+ * The paper size to print with. Never throws; an unreadable, absent or
+ * unrecognised value falls back to the default rather than being stored back —
+ * writing during a read would create the key on every visit.
+ */
+export function loadPaperSize(): CvPaperSize {
+  const storage = getStorage();
+  if (!storage) return DEFAULT_PAPER_SIZE;
+  try {
+    const raw = storage.getItem(CV_PAPER_KEY);
+    return isCvPaperSize(raw) ? raw : DEFAULT_PAPER_SIZE;
+  } catch {
+    return DEFAULT_PAPER_SIZE;
+  }
+}
+
+/** Persist the paper size. Never throws (quota / private mode). */
+export function savePaperSize(paperSize: CvPaperSize): void {
+  const storage = getStorage();
+  if (!storage) return;
+  writeAt(storage, CV_PAPER_KEY, paperSize);
 }

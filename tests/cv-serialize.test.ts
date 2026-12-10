@@ -649,3 +649,78 @@ test("the section union still lists the canonical sections in order", () => {
     ],
   );
 });
+
+// ---------------------------------------------------------------------------
+// updatedAt: normalised, never a reason to discard a CV
+// ---------------------------------------------------------------------------
+
+test("a malformed updatedAt is normalised to null instead of costing the CV", () => {
+  // The field is write-only today, so format-checking it in the schema could
+  // only turn a valid CV into `recovered` — i.e. delete it — over a timestamp
+  // no screen shows. If someone adds `.datetime()` to `envelopeSchema`, this
+  // test fails: normalise instead.
+  const raw = JSON.stringify({
+    version: CV_STORAGE_VERSION,
+    updatedAt: "the day before yesterday",
+    data: createEmptyCv(),
+  });
+
+  const result = parseCvPayload(raw);
+  assert.equal(result.ok, true);
+  if (result.ok) {
+    assert.equal(result.updatedAt, null);
+    assert.deepEqual(result.data, createEmptyCv());
+  }
+});
+
+test("a well-formed updatedAt is passed through verbatim, offset form included", () => {
+  for (const stamp of [
+    "2026-01-02T00:00:00.000Z",
+    "2026-01-02T10:20:30+05:30",
+    "2026-01-02T10:20:30Z",
+  ]) {
+    const result = parseCvPayload(
+      JSON.stringify({
+        version: CV_STORAGE_VERSION,
+        updatedAt: stamp,
+        data: createEmptyCv(),
+      }),
+    );
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      // No `Date` conversion: a timestamp is a tag we print, and parsing it
+      // would reintroduce the timezone shift D7 exists to avoid.
+      assert.equal(result.updatedAt, stamp);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Import error messages stay readable
+// ---------------------------------------------------------------------------
+
+test("a payload failing many fields names three, then counts the rest", () => {
+  // `{"contact":{}}` fails 14 checks. The import path shows this message in a
+  // toast, so it has to stay a sentence — not a transcript.
+  const result = parseCvPayload(
+    JSON.stringify({ version: CV_STORAGE_VERSION, updatedAt: "x", data: {} }),
+  );
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    const clauses = result.message.split("; ");
+    assert.equal(clauses.length, 3);
+    assert.match(result.message, /\(\+\d+ more\)$/);
+  }
+});
+
+test("a payload failing three or fewer fields is reported in full, with no count", () => {
+  const result = parseCvPayload(
+    JSON.stringify({ version: CV_STORAGE_VERSION, updatedAt: "x", data: 7 }),
+  );
+
+  assert.equal(result.ok, false);
+  if (!result.ok) {
+    assert.equal(result.message.includes("more)"), false);
+  }
+});

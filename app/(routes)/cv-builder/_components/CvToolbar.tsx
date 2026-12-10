@@ -1,7 +1,15 @@
 "use client";
 
-import { AlertTriangle, Check, Loader2, Printer, Save } from "lucide-react";
-import type { ReactNode } from "react";
+import {
+  AlertTriangle,
+  Check,
+  Download,
+  Loader2,
+  Printer,
+  Save,
+  Upload,
+} from "lucide-react";
+import { useRef, type ChangeEvent, type ReactNode } from "react";
 
 import {
   AlertDialog,
@@ -28,6 +36,16 @@ type Props = {
   paperSize: CvPaperSize;
   onPaperSizeChange: (paperSize: CvPaperSize) => void;
   onPrint: () => void;
+  onExport: () => void;
+  onImportFile: (file: File) => void;
+  /**
+   * File name of the import awaiting confirmation, or `null`. The toolbar is
+   * presentational, so it receives only the name — the parsed CV that the
+   * confirmation would apply stays in `CvBuilder`, the single writer.
+   */
+  pendingImportName: string | null;
+  onConfirmImport: () => void;
+  onCancelImport: () => void;
   onLoadExample: () => void;
   onClear: () => void;
   saveState: CvSaveState;
@@ -46,12 +64,14 @@ type Props = {
 };
 
 /**
- * The card above the editor: template choice, save status, and the two
- * destructive-ish actions the editor currently offers.
+ * The card above the editor: template choice, paper size, save status, and the
+ * actions that move the CV in or out of the browser (print, JSON export/import,
+ * load example, clear).
  *
  * It is presentational on purpose — it owns no CV state, so the single writer
- * stays in `CvBuilder`. Print, JSON export/import and reset-to-file join this
- * card in Tasks 5–7 rather than growing a second toolbar.
+ * stays in `CvBuilder`. The only thing it owns is the hidden file input's DOM
+ * handle, because the "Import JSON" button is the only way to open it; the
+ * resulting `File` is handed upward and parsed there.
  */
 export default function CvToolbar({
   templateId,
@@ -59,6 +79,11 @@ export default function CvToolbar({
   paperSize,
   onPaperSizeChange,
   onPrint,
+  onExport,
+  onImportFile,
+  pendingImportName,
+  onConfirmImport,
+  onCancelImport,
   onLoadExample,
   onClear,
   saveState,
@@ -67,6 +92,16 @@ export default function CvToolbar({
   hasContent,
 }: Props) {
   const activeTemplate = getCvTemplate(templateId);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const handleFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Reset before handing the file up. A file input only fires `change` when
+    // its value changes, and picking the same file again is the obvious retry
+    // after "that file is not a valid CV" — without this the button reads dead.
+    event.target.value = "";
+    if (file) onImportFile(file);
+  };
 
   return (
     <section
@@ -156,6 +191,40 @@ export default function CvToolbar({
           <Printer className="size-4" />
           Print / Save as PDF
         </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={onExport}
+          disabled={!hydrated}
+          title="Downloads a backup of this CV as a JSON file. It is the only backup — the CV itself is saved in this browser alone."
+        >
+          <Download className="size-4" />
+          Download JSON
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={!hydrated || savingPaused}
+          // The paused reason lives in the visible notice above the editor, not
+          // in this `title`: browsers do not dispatch hover events to a disabled
+          // control, so a tooltip here is text nobody can read.
+          title="Loads a CV from a JSON backup file"
+        >
+          <Upload className="size-4" />
+          Import JSON
+        </Button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="application/json,.json"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={handleFileChange}
+        />
         {hasContent ? (
           // Replacing a CV that has something in it is the same data-loss class
           // as Clear, and autosave makes it permanent 500 ms later. Same
@@ -219,6 +288,51 @@ export default function CvToolbar({
           </AlertDialogContent>
         </AlertDialog>
       </div>
+
+      {/*
+        Controlled, not trigger-driven: the pending file arrives from an
+        `onChange` the toolbar does not interpret, and the parsed CV never
+        leaves `CvBuilder`. Escape or "Keep my CV" both route through
+        `onOpenChange(false)` -> `onCancelImport`, so there is one cancel path.
+      */}
+      <AlertDialog
+        open={pendingImportName !== null}
+        onOpenChange={(open) => {
+          if (!open) onCancelImport();
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Replace your CV with this file?</AlertDialogTitle>
+            <AlertDialogDescription>
+              <span className="font-medium break-all text-foreground">
+                {pendingImportName}
+              </span>{" "}
+              replaces the CV in this browser and overwrites the saved copy.
+              There is no undo — download your current CV first if you need it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            {/* The escape hatch sits before the destructive action on purpose:
+                the moment a user hesitates here is the moment a backup is worth
+                taking. It exports what is on screen and cancels the import. */}
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                onExport();
+                onCancelImport();
+              }}
+            >
+              Download current CV
+            </Button>
+            <AlertDialogCancel>Keep my CV</AlertDialogCancel>
+            <AlertDialogAction onClick={onConfirmImport}>
+              Replace my CV
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <p className="text-xs text-muted-foreground">
         Saved in this browser only — nothing is uploaded. For a PDF file, use
         Print / Save as PDF and choose “Save as PDF” in the dialog (no PDF

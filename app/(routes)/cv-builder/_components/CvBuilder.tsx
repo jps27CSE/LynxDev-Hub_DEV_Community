@@ -12,8 +12,17 @@ import type { CvData } from "@/config/cv/types";
 import { hasCvContent, isCvSavable } from "@/lib/cv/edit";
 import { DEFAULT_PAPER_SIZE, type CvPaperSize } from "@/lib/cv/pages";
 import { reviewCv, summarizeFindings } from "@/lib/cv/review";
-import { createEmptyCv } from "@/lib/cv/serialize";
-import { clearCv, loadCv, saveCv } from "@/lib/cv/storage";
+import { createEmptyCv, MAX_PAYLOAD_CHARS } from "@/lib/cv/serialize";
+import {
+  buildCvFileName,
+  clearCv,
+  exportCvJson,
+  importCvJson,
+  loadCv,
+  loadPaperSize,
+  saveCv,
+  savePaperSize,
+} from "@/lib/cv/storage";
 import CvEditor from "./CvEditor";
 import CvPreview from "./CvPreview";
 import CvReviewPanel from "./CvReviewPanel";
@@ -62,6 +71,17 @@ const AUTOSAVE_DELAY_MS = 500;
  * - Findings are derived (`useMemo`), never stored as editable state. The page
  *   estimate comes up from `CvPreview` (measured DOM height); until it arrives
  *   the page-count tip is omitted rather than guessed.
+ *
+ * Export / import
+ * - Export builds a Blob from `exportCvJson(data)` in a click handler — no
+ *   effect — because a browser decides whether a download happens at the click,
+ *   not a frame later. The object URL is revoked in `finally`.
+ * - Import is validated before it is applied and applied through
+ *   `handleChange`, so it inherits the single-writer path, the autosave debounce
+ *   and the write gates. A rejected file never touches the current CV.
+ * - Paper size is saved/restored under its own key, outside the CV envelope: a
+ *   printing preference must not be able to make a CV unreadable, and an export
+ *   must not impose a page size on whoever opens it.
  */
 export default function CvBuilder() {
   const [templateId, setTemplateId] = useState<string>(DEFAULT_TEMPLATE_ID);
@@ -73,6 +93,15 @@ export default function CvBuilder() {
   // True when a CV written by another envelope version is stored but unreadable
   // here. Autosave must stay paused so it is not overwritten.
   const [storageConflict, setStorageConflict] = useState(false);
+  /**
+   * A parsed import waiting for confirmation. The file has already been read
+   * and validated, but nothing has been applied: cancelling must leave the
+   * current CV byte-identical, so the toolbar only ever receives the name.
+   */
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string;
+    data: CvData;
+  } | null>(null);
 
   const dataRef = useRef<CvData>(data);
   const dirtyRef = useRef(false);
@@ -89,6 +118,10 @@ export default function CvBuilder() {
     dataRef.current = result.data;
     hydratedRef.current = true;
     setData(result.data);
+    // Paper size is a preference, not part of the CV, so it lives under its own
+    // key and is restored here rather than in `useState`: the server and the
+    // first client render must both use the default, or the markup disagrees.
+    setPaperSize(loadPaperSize());
     setHydrated(true);
 
     if (result.status === "recovered") {
@@ -218,6 +251,90 @@ export default function CvBuilder() {
     setSaveState("idle");
   }, []);
 
+  const handlePaperSizeChange = useCallback((next: CvPaperSize) => {
+    // Written immediately, not debounced: it is a one-value preference, not the
+    // document, and a reload right after switching should keep the choice.
+    savePaperSize(next);
+    setPaperSize(next);
+  }, []);
+
+  /**
+   * Download the current CV as JSON. The only backup the app offers — the CV
+   * itself exists in this browser's localStorage and nowhere else.
+   */
+  const handleExport = useCallback(() => {
+    const blob = new Blob([exportCvJson(data)], {
+      type: "application/json",
+    });
+    const url = URL.createObjectURL(blob);
+    try {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = buildCvFileName(data);
+      link.rel = "noopener";
+      link.click();
+    } finally {
+      // Revoked on a later task, not in `finally`'s same task: Firefox can drop
+      // a blob download whose URL is gone before it resolved. One second is
+      // invisible to the user and keeps a few KB alive briefly.
+      setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    }
+  }, [data]);
+
+  /** Read and validate a picked file. Applies nothing until confirmed. */
+  const handleImportFile = useCallback(async (file: File) => {
+    // `file.size` is bytes, and UTF-8 never encodes a character in fewer bytes
+    // than the string's code-unit count, so a file under the byte cap can never
+    // exceed the character cap inside `importCvJson`. This check can therefore
+    // only refuse early — it never lets an over-limit payload reach the parser.
+    if (file.size > MAX_PAYLOAD_CHARS) {
+      toast.error("That file is too large", {
+        description: `The limit is ${MAX_PAYLOAD_CHARS / 1024} KB.`,
+      });
+      return;
+    }
+
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      toast.error("Could not read that file", {
+        description:
+          "Try picking it again, or download a fresh copy of your CV.",
+      });
+      return;
+    }
+
+    const result = importCvJson(text);
+    if (!result.ok) {
+      // `message` names the field and the expectation, never the file's
+      // contents, so it is safe to show. Current data is untouched — nothing
+      // was applied.
+      toast.error("That file is not a valid CV", {
+        description: result.message,
+      });
+      return;
+    }
+
+    setPendingImport({ fileName: file.name, data: result.data });
+  }, []);
+
+  const handleConfirmImport = useCallback(() => {
+    if (!pendingImport) return;
+    // Same path as any other edit: ref, dirty flag and state together, so
+    // autosave writes it 500 ms later and a tab close flushes it. Calling
+    // `saveCv` directly here would bypass the conflict and validity gates.
+    handleChange(pendingImport.data);
+    setPendingImport(null);
+    toast.success("CV imported", {
+      description: `${pendingImport.fileName} is now in the editor and will be saved in this browser.`,
+    });
+  }, [pendingImport, handleChange]);
+
+  const handleCancelImport = useCallback(() => {
+    setPendingImport(null);
+  }, []);
+
   const handlePrint = useCallback(() => {
     // The print portal always renders the current state, so no flush needed
     // before printing — the document in #cv-print-root is already up to date.
@@ -253,8 +370,13 @@ export default function CvBuilder() {
         templateId={templateId}
         onTemplateChange={setTemplateId}
         paperSize={paperSize}
-        onPaperSizeChange={setPaperSize}
+        onPaperSizeChange={handlePaperSizeChange}
         onPrint={handlePrint}
+        onExport={handleExport}
+        onImportFile={handleImportFile}
+        pendingImportName={pendingImport?.fileName ?? null}
+        onConfirmImport={handleConfirmImport}
+        onCancelImport={handleCancelImport}
         onLoadExample={handleLoadExample}
         onClear={handleClear}
         saveState={saveState}
@@ -311,6 +433,10 @@ function StorageConflictNotice() {
           is paused so the newer copy is not overwritten. To start over, use
           Clear (with the confirmation) — that deletes the newer copy from this
           browser.
+        </p>
+        <p className="mt-2">
+          Import is disabled too: a file loaded now could not be saved. Clear
+          first if you would rather start from a backup you downloaded earlier.
         </p>
       </AlertDescription>
     </Alert>

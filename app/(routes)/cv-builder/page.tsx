@@ -34,7 +34,8 @@ export default function CvBuilderPage() {
           Build a CV resume parsers can read: one column, real text, standard
           headings, no icons or layout tables. Edit on the left, fix what the
           review panel flags, then print or save as PDF. Everything stays in
-          this browser.
+          this browser. You can also download a JSON backup and load it back
+          later, here or on another device.
         </p>
       </header>
 
