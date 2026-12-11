@@ -522,3 +522,19 @@ receive `===`-equal props) and its acceptance is a Chrome trace: 8-job CV, 4× C
 type continuously in one Company field — no long task > 50 ms, React DevTools "highlight
 updates" lights only the edited row, and the stale-clobber regression check (type "ABC" in
 job 1, immediately "XYZ" in job 2, job 1 still reads "ABC") passes.
+
+## 16. Post-review fix T4 — cross-tab guard, saved-at, backup nudge (implemented 2026-12-11, uncommitted)
+
+Source: `docs/production-review-cv-builder.md`, findings **R-1** (silent eviction + no save timestamp) and **R-3** (two tabs overwrite each other silently).
+
+**Design decisions.** The cross-tab pause is deliberately separate from the version-conflict pause: there the screen holds no readable CV (Download disabled), here the screen holds the readable one (Download stays available; only Import is disabled). `isCvStorageEvent(key, userId)` matches only this user's CV key and `localStorage.clear()` (`key === null`); paper preference and the export marker are not this document. Backup nudge uses a pure `shouldSuggestBackup` with injected `nowMs` (24 h gate, export-at-or-after-edit silences it, unparseable dates never nag). `navigator.storage.persist()` is fire-and-forget, best-effort, no UI promise. Reload is the only resolution for the cross-tab guard; no auto-merge.
+
+**Lead fix after the agent returned:** `handleClear` lifted the version-conflict pause but not the cross-tab one. After a tab blocks and the user clicks the confirmed **Clear**, the other tab's copy is deleted from storage, so the guard should lift like the version-conflict one — otherwise the fresh CV after Clear could never autosave and would be lost on the reload the notice prescribed. `handleClear` now resets `writesBlockedRef` and `setWritesBlocked(false)`.
+
+**Component boundaries.** `CvLoadResult.updatedAt` added (envelope tag for `loaded`/`migrated`, null otherwise). Storage gains `cvExportedKey`/`loadCvExportMarker`/`markCvExported`/`isCvStorageEvent`; the marker is not a CV and `clearCv` leaves it. `CvBuilder` gains `savedAt`, `exportedAt`, `nowMs` (sampled in the load effect), a `storage` listener that drops the debounce, pauses writes via `persist` → `"paused"`, and sets `writesBlocked`; the nudge renders above the grid as `BackupNudge` (session-only dismissal, Download reuses `handleExport`, which stamps the marker). `CvToolbar`'s `SaveIndicator` shows the saved time: `Saved in this browser · 11 Dec 2026, 14:03`; the cross-tab branch outranks the per-write states.
+
+**Files:** `lib/cv/backup.ts`, `lib/cv/storage.ts`, `app/(routes)/cv-builder/_components/CvBuilder.tsx`, `CvToolbar.tsx`, new `_components/BackupNudge.tsx`, `tests/cv-backup.test.ts`, `tests/cv-storage.test.ts` (14 added) — 7 files.
+
+**Verified:** `npx tsc --noEmit` exit 0; `npm test` 1072 pass / 0 fail / 154 suites; Prettier clean on all touched files; `npm run build` clean, `/cv-builder` still `○`. Mutation checks re-run by the lead: `isCvStorageEvent` → `return false` produced 2 failures; removing the 24 h gate in `shouldSuggestBackup` produced 3 failures; both files restored byte-identically (sha256 match).
+
+**Not provable here:** the `storage` listener, the Reload button, nudge rendering/dismissal, `navigator.storage.persist()`, and the indicator branch order are React/DOM behaviour with no renderer in this repo.
