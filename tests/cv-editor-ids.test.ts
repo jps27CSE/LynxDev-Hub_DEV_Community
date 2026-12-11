@@ -44,7 +44,7 @@ import type { CvData } from "../config/cv/types";
 
 function renderEditor(data: CvData): string[] {
   const html = renderToStaticMarkup(
-    createElement(CvEditor, { data, onChange: () => {} }),
+    createElement(CvEditor, { data, dispatch: () => {} }),
   );
   return Array.from(html.matchAll(/\sid="([^"]+)"/g), (match) => match[1]);
 }

@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useUser } from "@clerk/nextjs";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
@@ -56,9 +63,12 @@ const AUTOSAVE_DELAY_MS = 500;
  *   overwritten by the load a frame later.
  *
  * Autosave
- * - `handleChange` is the only mutation point: it updates the ref, the state
- *   and the dirty flag together, so the debounced write and the flush-on-exit
- *   path can never see an older value than the form.
+ * - `handleChange` and `dispatch` are the only mutation points: together they
+ *   update the ref, the state and the dirty flag as one step, so the debounced
+ *   write and the flush-on-exit path can never see an older value than the form.
+ *   `dispatch` applies an updater to the latest value (so memoized rows cannot
+ *   clobber a sibling); `handleChange` replaces the whole document (import,
+ *   load example, clear).
  * - 500 ms after the last change, `persist` writes. Validity is checked first:
  *   `saveCv` does not validate but `loadCv` deletes what it cannot parse, so
  *   writing an unsaveable draft (a new experience entry with no start month)
@@ -326,6 +336,38 @@ export default function CvBuilder() {
     setData(next);
   }, []);
 
+  /**
+   * Apply a function to the latest CV. Stable identity so memoized rows do not
+   * re-render, and `dataRef` (not a captured prop) so a row that has not
+   * re-rendered still applies its patch to the current document.
+   *
+   * This exists because memoized rows and value-passing handlers are a silent
+   * data-loss bug together: a row that skips its render keeps the old root
+   * `CvData` in its closures, so editing section B after typing in section A
+   * would apply B's patch to a stale document and discard A's edit. Passing an
+   * updater instead means the patch is computed from `dataRef.current` at the
+   * moment it runs — the same reasoning as a functional `setState` updater.
+   *
+   * Absolute writes (import, load example, clear) still go through
+   * `handleChange`: they replace the whole document, not patch a field.
+   */
+  const dispatch = useCallback((updater: (current: CvData) => CvData) => {
+    const current = dataRef.current;
+    const next = updater(current);
+    if (next === current) return;
+    dataRef.current = next;
+    dirtyRef.current = true;
+    setData(next);
+  }, []);
+
+  /**
+   * Stable so `CvPreview`'s measurement effect does not re-run (and re-measure)
+   * because the callback prop changed identity.
+   */
+  const handlePageEstimate = useCallback((pages: number | null) => {
+    setEstimatedPages(pages);
+  }, []);
+
   const handleLoadExample = useCallback(() => {
     // Clone: `EXAMPLE_CV` is a module constant shared by the review engine's
     // fixtures and the renderer, so the editor must never hold the original.
@@ -461,9 +503,20 @@ export default function CvBuilder() {
     window.print();
   }, []);
 
+  /**
+   * The editor reads live `data` so typing never lags. The preview and the
+   * review panel can afford to trail by a frame, so they read the deferred
+   * value: while the user is mid-keystroke React keeps the previous document
+   * for the expensive render (the CV document, the review engine) and catches
+   * up when the browser is idle. This is `useDeferredValue`, not
+   * `startTransition`, because the keystroke itself must stay synchronous.
+   */
+  const deferredData = useDeferredValue(data);
+
   const findings = useMemo(
-    () => reviewCv(data, estimatedPages ? { estimatedPages } : undefined),
-    [data, estimatedPages],
+    () =>
+      reviewCv(deferredData, estimatedPages ? { estimatedPages } : undefined),
+    [deferredData, estimatedPages],
   );
   const summary = useMemo(() => summarizeFindings(findings), [findings]);
 
@@ -537,14 +590,14 @@ export default function CvBuilder() {
                 summary={summary}
                 onFocus={handleFocusFinding}
               />
-              <CvEditor data={data} onChange={handleChange} />
+              <CvEditor data={data} dispatch={dispatch} />
             </div>
 
             <CvPreview
-              data={data}
+              data={deferredData}
               templateId={templateId}
               paperSize={paperSize}
-              onPageEstimate={setEstimatedPages}
+              onPageEstimate={handlePageEstimate}
             />
           </div>
         </>
@@ -552,6 +605,12 @@ export default function CvBuilder() {
         <BuilderSkeleton />
       )}
 
+      {/*
+       * Print copy stays on live `data`, not `deferredData`. Rendering the
+       * hidden document costs ~1–15 ms versus the editor's hundreds, and a
+       * deferred value could print a stale document if the user hits Ctrl+P
+       * immediately after typing — correctness beats that cost.
+       */}
       <PrintPortal data={data} templateId={templateId} paperSize={paperSize} />
     </div>
   );

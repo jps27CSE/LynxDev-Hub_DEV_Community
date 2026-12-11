@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { CvDocument } from "@/components/cv/CvDocument";
 import { getCvTemplate } from "@/config/cv/templates";
@@ -19,7 +25,8 @@ type Props = {
   /**
    * Reported when the advisory page estimate changes. `null` while the
    * document has not been measured yet. Used by the review panel to decide
-   * whether to emit `pages.too-many` (a measured tip, never a guess).
+   * whether to emit `pages.too-many` (a measured tip, never a guess). Must be a
+   * stable callback: it is a dependency of the measurement below.
    */
   onPageEstimate?: (pages: number | null) => void;
 };
@@ -30,6 +37,14 @@ type Props = {
  * The estimate is a tip (D10), not a promise — the browser print dialog is the
  * authority. We measure the full rendered document box (including its padding)
  * and feed that straight into `estimatePageCount`, which owns the mm math.
+ *
+ * Cost discipline (finding P-3): the `ResizeObserver` and the
+ * `document.fonts.ready` subscription are set up **once per template/paper
+ * choice**, not once per keystroke. `measure` reads height from the DOM ref and
+ * closes over only the template tokens and paper, so a new `data` value does
+ * not tear the observer down and rebuild it. Re-measuring after an edit is a
+ * `useLayoutEffect` keyed on `data` — one measurement, in the same paint as the
+ * text, instead of a new observer graph every keystroke.
  */
 export default function CvPreview({
   data,
@@ -47,63 +62,79 @@ export default function CvPreview({
     measured: false,
   });
 
+  /**
+   * Read the document box, turn it into a page estimate and report it. Depends
+   * only on the template, the paper and the (stable) report callback — not on
+   * `data` — so the observer below can reuse one instance across keystrokes.
+   */
+  const measure = useCallback(() => {
+    const element = docRef.current;
+    if (!element) return;
+
+    const heightPx = element.getBoundingClientRect().height;
+    const { marginMm } = getCvTemplate(templateId).tokens;
+    const next = estimatePageCount({
+      documentHeightPx: heightPx,
+      marginMm,
+      paperSize,
+    });
+    setEstimate(next);
+
+    // Report upward only when the value actually changes. This is a
+    // child->parent signal (the parent derives review findings from it), so an
+    // unguarded call would re-render the parent on every measurement and loop.
+    if (onPageEstimate) {
+      const pages = next.measured ? next.pageCount : null;
+      if (!Object.is(lastReportedRef.current, pages)) {
+        lastReportedRef.current = pages;
+        onPageEstimate(pages);
+      }
+    }
+  }, [templateId, paperSize, onPageEstimate]);
+
+  // Measure after every data change (a keystroke reflows the document). A layout
+  // effect so the page-count tip updates in the same paint as the text rather
+  // than a frame later. It also re-runs when `measure` changes (a template or
+  // paper switch), which is exactly when a fresh measurement is wanted.
+  useLayoutEffect(() => {
+    measure();
+  }, [data, measure]);
+
+  // One observer and one `fonts.ready` subscription per template/paper choice.
+  // `measure` is the dependency because it closes over the current template and
+  // paper tokens; `data` is deliberately absent so typing does not tear the
+  // observer down and rebuild it.
   useEffect(() => {
     const element = docRef.current;
     if (!element) return;
 
-    const measure = () => {
-      const heightPx = element.getBoundingClientRect().height;
-      const { marginMm } = getCvTemplate(templateId).tokens;
-      setEstimate(
-        estimatePageCount({ documentHeightPx: heightPx, marginMm, paperSize }),
-      );
-    };
-
-    measure();
+    const cleanups: Array<() => void> = [];
 
     // Height changes when content reflows or when the paper width changes.
-    // ResizeObserver catches reflow; the dependency array catches paper/template.
     if (typeof ResizeObserver !== "undefined") {
       const observer = new ResizeObserver(() => measure());
       observer.observe(element);
-      return () => observer.disconnect();
+      cleanups.push(() => observer.disconnect());
     }
 
-    return;
-  }, [data, templateId, paperSize]);
-
-  useEffect(() => {
     // A late font swap (serif fallback -> web/system font) can change line
     // breaks without triggering ResizeObserver in every browser. Re-measure once
-    // fonts settle.
+    // fonts settle — once per subscription, not once per keystroke.
     const fonts = (document as Document & { fonts?: FontFaceSet }).fonts;
-    if (!fonts?.ready) return;
-    let cancelled = false;
-    void fonts.ready.then(() => {
-      if (cancelled) return;
-      const element = docRef.current;
-      if (!element) return;
-      const heightPx = element.getBoundingClientRect().height;
-      const { marginMm } = getCvTemplate(templateId).tokens;
-      setEstimate(
-        estimatePageCount({ documentHeightPx: heightPx, marginMm, paperSize }),
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [data, templateId, paperSize]);
+    if (fonts?.ready) {
+      let cancelled = false;
+      void fonts.ready.then(() => {
+        if (!cancelled) measure();
+      });
+      cleanups.push(() => {
+        cancelled = true;
+      });
+    }
 
-  // Report the estimate upward only when the value actually changes. This is a
-  // child->parent signal (the parent derives review findings from it), so an
-  // unguarded call would re-render the parent on every measurement and loop.
-  useEffect(() => {
-    if (!onPageEstimate) return;
-    const next = estimate.measured ? estimate.pageCount : null;
-    if (Object.is(lastReportedRef.current, next)) return;
-    lastReportedRef.current = next;
-    onPageEstimate(next);
-  }, [estimate.measured, estimate.pageCount, onPageEstimate]);
+    return () => {
+      for (const cleanup of cleanups) cleanup();
+    };
+  }, [measure]);
 
   const label = estimate.measured
     ? formatPageEstimate(estimate.pageCount, paperSize)
