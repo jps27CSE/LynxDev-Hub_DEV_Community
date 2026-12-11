@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useUser } from "@clerk/nextjs";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -44,6 +45,12 @@ const AUTOSAVE_DELAY_MS = 500;
  *   effect, never during render, so the server HTML and the first client render
  *   agree — `localStorage` does not exist on the server, and reading it during
  *   render is the classic way this component becomes a hydration error.
+ * - The stored CV is per signed-in user (finding S-1). The read waits for
+ *   `useUser`: loading under a guessed id would be the shared-key defect again.
+ *   Clerk can switch accounts in the same tab without a reload, so the effect is
+ *   keyed on the id and resets the in-memory document before loading the next
+ *   user's — otherwise A's CV would still be on screen (and under a dirty flag)
+ *   when B signs in.
  * - The editor and the preview are replaced by skeletons until that effect has
  *   run. Editing a draft before the stored CV lands would otherwise be
  *   overwritten by the load a frame later.
@@ -107,10 +114,18 @@ function saveStateFor(outcome: PersistOutcome): CvSaveState {
 }
 
 export default function CvBuilder() {
+  const { user, isLoaded: isUserLoaded } = useUser();
+  const userId = user?.id ?? null;
   const [templateId, setTemplateId] = useState<string>(DEFAULT_TEMPLATE_ID);
   const [paperSize, setPaperSize] = useState<CvPaperSize>(DEFAULT_PAPER_SIZE);
   const [data, setData] = useState<CvData>(createEmptyCv);
   const [hydrated, setHydrated] = useState(false);
+  /**
+   * The id whose CV is currently in `data`. Compared against the live id during
+   * render so the frame between a user switch and the load effect shows the
+   * skeleton, not the previous user's document.
+   */
+  const [loadedUserId, setLoadedUserId] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<CvSaveState>("idle");
   const [estimatedPages, setEstimatedPages] = useState<number | null>(null);
   // True when a CV written by another envelope version is stored but unreadable
@@ -133,17 +148,52 @@ export default function CvBuilder() {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const conflictRef = useRef(false);
   /**
+   * The signed-in user id, mirrored into a ref so `persist` can stay a stable
+   * callback (`[]` deps is what keeps the debounce and the flush closure from
+   * being rebuilt on every render) while still writing to the *current* user.
+   * `null` means the id is not known yet and no write is allowed.
+   */
+  const userIdRef = useRef<string | null>(null);
+  /**
    * Whether this session has already told the user that storage refused the
    * write. The indicator is truthful but quiet, and this is a data-loss
    * condition, so it gets one toast — not one per keystroke burst.
    */
   const storageFailureToastRef = useRef(false);
 
-  // Read storage once, after mount. `loadCv` never throws; a corrupt value
-  // comes back as `recovered` with an empty CV, so the user gets a fresh start
-  // and one toast rather than a crash loop.
+  // Read storage for the signed-in user. Keyed on the id, not `[]`: Clerk can
+  // sign one account out and another in without a reload, and a mount-only
+  // effect would leave user B looking at user A's CV with A's data still under
+  // a dirty flag — the same leak, through memory instead of storage.
   useEffect(() => {
-    const result = loadCv();
+    if (!isUserLoaded || !userId) return;
+
+    // Record the owner before anything can write. `persist` reads only this
+    // ref, so the write path stays stable while always targeting the live user;
+    // while it is `null`, `persist` refuses to write at all.
+    userIdRef.current = userId;
+
+    // Drop a pending write from the previous user and reset every per-document
+    // flag, so the debounce cannot persist the old `data` under the new key in
+    // the moment before this effect's new data lands.
+    if (timerRef.current !== null) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    dirtyRef.current = false;
+    conflictRef.current = false;
+    hydratedRef.current = false;
+    setHydrated(false);
+    setLoadedUserId(null);
+    setStorageConflict(false);
+    setSaveState("idle");
+    setEstimatedPages(null);
+
+    // `loadCv` never throws; a corrupt value comes back as `recovered` with an
+    // empty CV, so the user gets a fresh start and one toast rather than a
+    // crash loop. It also adopts a pre-scoping CV for the first user to load
+    // (see `lib/cv/storage.ts`).
+    const result = loadCv(userId);
     dataRef.current = result.data;
     hydratedRef.current = true;
     setData(result.data);
@@ -152,11 +202,12 @@ export default function CvBuilder() {
     // first client render must both use the default, or the markup disagrees.
     setPaperSize(loadPaperSize());
     setHydrated(true);
+    setLoadedUserId(userId);
 
     if (result.status === "recovered") {
       // The toaster is already mounted in `app/provider.tsx`; this is the same
       // `toast` the rest of the app uses.
-      toast.error("Could not read the CV saved in this browser", {
+      toast.error("Could not read the CV saved for your account", {
         description:
           "The stored copy was damaged, so it has been removed. Start again or load the example.",
       });
@@ -171,7 +222,7 @@ export default function CvBuilder() {
           "It has been left in place and saving is paused so it is not overwritten. Clear the CV to start over.",
       });
     }
-  }, []);
+  }, [isUserLoaded, userId]);
 
   /**
    * Single write path. Returns *why* it did not write, because "invalid",
@@ -180,12 +231,16 @@ export default function CvBuilder() {
    * a browser condition whose only escape is a backup.
    */
   const persist = useCallback((next: CvData): PersistOutcome => {
+    // No id means the only fallback would be a shared key — the cross-user leak
+    // this scope closed. Refuse to write rather than guess whose CV this is.
+    const owner = userIdRef.current;
+    if (!owner) return "paused";
     // While another build's CV is stored, any write would destroy it. This is
     // the last line of defence; the autosave and flush paths also skip.
     if (conflictRef.current) return "paused";
     const savability = inspectCvSavability(next);
     if (!savability.ok) return savability.reason;
-    const result = saveCv(next);
+    const result = saveCv(owner, next);
     return result.ok ? "ok" : "storage-failed";
   }, []);
 
@@ -291,9 +346,12 @@ export default function CvBuilder() {
     dataRef.current = empty;
     dirtyRef.current = false;
     // Clear is the explicit, confirmed destructive action: it also removes a
-    // newer build's CV and lifts the write pause so saving resumes.
+    // newer build's CV and lifts the write pause so saving resumes. It clears
+    // only this user's CV and quarantine — never the paper preference or
+    // another account's keys.
     conflictRef.current = false;
-    clearCv();
+    const owner = userIdRef.current;
+    if (owner) clearCv(owner);
     setData(empty);
     setStorageConflict(false);
     setSaveState("idle");
@@ -426,6 +484,28 @@ export default function CvBuilder() {
     }
   }, []);
 
+  // The builder is only meaningful once we know which user's CV to load. This
+  // state should be unreachable (the route is protected by `proxy.ts`), but an
+  // honest message beats a blank skeleton that never resolves.
+  if (isUserLoaded && !userId) {
+    return (
+      <Alert className="border-border/60 bg-card">
+        <AlertTitle>Sign in to build your CV</AlertTitle>
+        <AlertDescription>
+          Your CV is saved in this browser under your account, so the builder
+          needs to know who you are before it can show or save one. Sign in and
+          reload this page.
+        </AlertDescription>
+      </Alert>
+    );
+  }
+
+  // `hydrated` alone is not enough: after a user switch the old document is
+  // still in state for one render, and showing it under the new account is the
+  // leak this scoping is about. Only treat the data as ready when it belongs to
+  // the current id.
+  const ready = hydrated && userId !== null && loadedUserId === userId;
+
   return (
     <div className="space-y-4 sm:space-y-6">
       <CvToolbar
@@ -442,12 +522,12 @@ export default function CvBuilder() {
         onLoadExample={handleLoadExample}
         onClear={handleClear}
         saveState={saveState}
-        hydrated={hydrated}
+        hydrated={ready}
         savingPaused={storageConflict}
-        hasContent={hasCvContent(data)}
+        hasContent={ready && hasCvContent(data)}
       />
 
-      {hydrated ? (
+      {ready ? (
         <>
           {storageConflict ? <StorageConflictNotice /> : null}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,430px)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">

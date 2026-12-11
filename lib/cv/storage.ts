@@ -11,6 +11,14 @@
  * limits is delegated to `parseCvPayload` / `serializeCv` — this module never
  * calls `JSON.parse` and never inspects CV fields.
  *
+ * Every storage function is scoped to a Clerk user id. A CV is PII in the
+ * plainest sense (name, email, phone, employers), and `localStorage` is shared
+ * by every account that signs in on the same browser. One origin-wide key meant
+ * user B loaded user A's CV after A signed out, and B's first edit overwrote it
+ * (production review finding S-1). The id is a *required* parameter, not an
+ * optional scope: an optional parameter invites a future caller to fall back to
+ * the shared key, which is the defect this file closes.
+ *
  * Guarantees:
  * - Every function is SSR-safe: when `window`/`localStorage` is unavailable
  *   (server render, blocked storage) it returns a safe default and never
@@ -20,8 +28,8 @@
  *   failure. `clearCv` stays a silent no-op — there is nothing to report.
  *   In-memory editor state still works in every failure case.
  * - A corrupt, invalid, or oversized stored value never crashes the caller.
- *   `loadCv` reports it as `recovered`, quarantines the raw value under
- *   `CV_RECOVERED_KEY` when it fits the payload cap (so a parser regression
+ *   `loadCv` reports it as `recovered`, quarantines the raw value under that
+ *   user's quarantine key when it fits the payload cap (so a parser regression
  *   cannot destroy the only copy), then removes the bad key (best-effort; a
  *   storage error during cleanup is swallowed) so the next load is a clean
  *   `empty`, and the UI can toast once.
@@ -33,11 +41,16 @@
  *   `unsupported` so it is not overwritten either.
  * - A legacy bare-object payload is migrated in memory and the migrated
  *   envelope is written back (one-way) so migration happens once.
+ * - A pre-scoping CV stored under the old single key is adopted by the first
+ *   user to load after this deploy, then removed so the next user cannot see it
+ *   (see `loadCv`).
  * - `importCvJson` validates but NEVER writes storage; the caller decides when
  *   to replace the saved CV.
  * - The paper size is a separate key (`CV_PAPER_KEY`), never part of the
  *   envelope: a printing preference must not be able to make a CV unreadable,
  *   and an export made on Letter must not impose a page size on its reader.
+ *   It is deliberately *not* per user — it is a device printing preference, not
+ *   PII.
  * - `exportCvJson` and `buildCvFileName` never touch storage.
  * - No PII is logged.
  */
@@ -51,26 +64,41 @@ import {
 import { DEFAULT_PAPER_SIZE, isCvPaperSize, type CvPaperSize } from "./pages";
 import type { CvData } from "../../config/cv/types";
 
-/** Versioned storage key (plan §2 D2). Bump only with a migration path. */
-export const CV_STORAGE_KEY = "lynxdev:cv:v1";
+/**
+ * Versioned storage namespace (plan §2 D2). Bump only with a migration path.
+ *
+ * This string is also the exact key the pre-scoping build used for its single
+ * shared CV, which is why `loadCv` still looks at it once per user: it is the
+ * legacy key during adoption.
+ */
+export const CV_STORAGE_PREFIX = "lynxdev:cv:v1";
+
+/** The CV envelope for one user. Never the bare prefix — that would be shared. */
+export function cvStorageKey(userId: string): string {
+  return `${CV_STORAGE_PREFIX}:${userId}`;
+}
 
 /**
  * Paper size lives outside the CV envelope on purpose. It is a printing
  * preference, not part of the document: inside the envelope it would need a
  * version bump, and an export made on Letter would carry a page size into
  * someone else's A4 print. Storing it separately also means a stale value here
- * can never make a CV unreadable.
+ * can never make a CV unreadable. Untouched by `clearCv`: it is not PII and
+ * clearing a CV should not silently reset the print layout.
  */
 export const CV_PAPER_KEY = "lynxdev:cv:paper:v1";
 
 /**
- * One-slot quarantine of the last payload `loadCv` could not read. It exists so
- * a parser bug destroys no data: the bad value is copied here before the CV key
- * is cleared, which means a later, fixed build can still recover the CV. Only
- * the most recent unrecoverable value is kept — this is a support lever, not a
- * history — and nothing reads or deletes it automatically.
+ * One-slot quarantine, per user, of the last payload `loadCv` could not read.
+ * It exists so a parser bug destroys no data: the bad value is copied here
+ * before the CV key is cleared, which means a later, fixed build can still
+ * recover the CV. Only the most recent unrecoverable value is kept — this is a
+ * support lever, not a history. Scoped per user for the same reason the CV is:
+ * a quarantined CV is still a CV.
  */
-export const CV_RECOVERED_KEY = "lynxdev:cv:recovered:v1";
+export function cvRecoveredKey(userId: string): string {
+  return `lynxdev:cv:recovered:v1:${userId}`;
+}
 
 export type CvSaveResult =
   | { ok: true }
@@ -111,9 +139,9 @@ function getStorage(): StorageLike | null {
   }
 }
 
-function readRaw(storage: StorageLike): string | null {
+function readRaw(storage: StorageLike, key: string): string | null {
   try {
-    return storage.getItem(CV_STORAGE_KEY);
+    return storage.getItem(key);
   } catch {
     return null;
   }
@@ -140,33 +168,68 @@ function writeAt(storage: StorageLike, key: string, value: string): boolean {
   }
 }
 
-function removeRaw(storage: StorageLike): void {
+/**
+ * Silent remove of one key. Takes the key explicitly so a caller cannot clear
+ * the shared or another user's key by accident — the same reason `writeAt`
+ * takes one.
+ */
+function removeRaw(storage: StorageLike, key: string): void {
   try {
-    storage.removeItem(CV_STORAGE_KEY);
+    storage.removeItem(key);
   } catch {
     // ignore
   }
 }
 
 /**
- * Read the saved CV from localStorage.
+ * Read the saved CV for one user from localStorage.
  *
  * - missing key                -> empty (fresh start)
  * - empty/whitespace string    -> empty (kept; blank is not damage, no toast)
  * - valid envelope             -> loaded
  * - legacy bare obj            -> migrated (and the migrated envelope is
  *   persisted back)
- * - corrupt/invalid/too-large  -> recovered (raw value quarantined under
- *   `CV_RECOVERED_KEY` when it fits the cap, then the bad key is cleared
+ * - corrupt/invalid/too-large  -> recovered (raw value quarantined under that
+ *   user's quarantine key when it fits the cap, then the bad key is cleared
  *   best-effort so the toast is a one-time signal, not a loop)
  * - unsupported-version        -> unsupported (key kept untouched; the caller
  *   pauses writes so a rollback cannot erase a newer build's CV)
  */
-export function loadCv(): CvLoadResult {
+export function loadCv(userId: string): CvLoadResult {
   const storage = getStorage();
   if (!storage) return { data: createEmptyCv(), status: "empty" };
 
-  const raw = readRaw(storage);
+  const scopedKey = cvStorageKey(userId);
+  let raw = readRaw(storage, scopedKey);
+
+  // One-time adoption of the CV written by the pre-scoping build, which used
+  // the bare prefix as a single origin-wide key. It runs only when this user
+  // has nothing stored (`null`, not `""` — a blank value is theirs and must not
+  // be replaced) and only when the legacy value parses within the cap.
+  //
+  // The legacy value is copied raw, so `version`/`updatedAt` survive; the
+  // normal flow below then handles migration and loaded status exactly as it
+  // would for the scoped key. The legacy key is removed only *after* the scoped
+  // write succeeded, so a failed write cannot lose the only copy.
+  //
+  // If the legacy value is invalid, oversized or a newer version, it is left
+  // alone and this user starts empty. This build cannot know who that CV
+  // belongs to, so deleting or quarantining it under the current user would
+  // destroy someone else's data. The accepted consequence: the first user to
+  // load after this deploy claims the pre-existing CV and the legacy key is
+  // then gone, so the next user cannot. The alternative is showing one person's
+  // CV to everyone.
+  if (raw === null) {
+    const legacyRaw = readRaw(storage, CV_STORAGE_PREFIX);
+    if (legacyRaw !== null && legacyRaw.length <= MAX_PAYLOAD_CHARS) {
+      const legacy = parseCvPayload(legacyRaw);
+      if (legacy.ok && writeAt(storage, scopedKey, legacyRaw)) {
+        removeRaw(storage, CV_STORAGE_PREFIX);
+        raw = legacyRaw;
+      }
+    }
+  }
+
   if (raw === null) return { data: createEmptyCv(), status: "empty" };
 
   const result = parseCvPayload(raw);
@@ -189,19 +252,22 @@ export function loadCv(): CvLoadResult {
     // so a parser regression cannot destroy the only copy: the user starts
     // fresh, but a later build (or support) can still read what was here.
     //
+    // The quarantine is scoped to this user — it is PII, not a diagnostic
+    // shared by the browser.
+    //
     // Only values within the payload cap are copied. A too-large value is not
     // worth duplicating — it may be what filled the quota in the first place —
     // and the cap is the one size this module already reasons about everywhere
     // else. The copy is best-effort: `writeAt` cannot throw, and a failed
     // quarantine must not stop the clear that prevents a recovery loop.
     if (raw.length <= MAX_PAYLOAD_CHARS) {
-      writeAt(storage, CV_RECOVERED_KEY, raw);
+      writeAt(storage, cvRecoveredKey(userId), raw);
     }
 
     // Clear the bad key so a subsequent load sees a clean "empty" state rather
     // than recovering (and toasting) on every visit. The clear is best-effort;
     // the returned status still signals recovery.
-    removeRaw(storage);
+    removeRaw(storage, scopedKey);
     return { data: createEmptyCv(), status: "recovered" };
   }
 
@@ -216,7 +282,7 @@ export function loadCv(): CvLoadResult {
     // the write costs one repeated migration; performing it can cost the CV.
     const migrated = serializeCv(result.data);
     if (migrated.length <= MAX_PAYLOAD_CHARS) {
-      writeAt(storage, CV_STORAGE_KEY, migrated);
+      writeAt(storage, scopedKey, migrated);
     }
     return { data: result.data, status: "migrated" };
   }
@@ -225,27 +291,35 @@ export function loadCv(): CvLoadResult {
 }
 
 /**
- * Persist a CV as the versioned envelope. Never throws; reports whether the
- * write happened so the caller can tell the truth in the save indicator.
+ * Persist one user's CV as the versioned envelope. Never throws; reports whether
+ * the write happened so the caller can tell the truth in the save indicator.
  *
  * `unavailable` covers both "no storage at all" (SSR) and "storage throws on
  * probe" — from the writer's point of view they are the same: nothing can be
  * stored. `write-failed` means storage was reachable but refused this write
  * (quota full, privacy mode).
  */
-export function saveCv(data: CvData): CvSaveResult {
+export function saveCv(userId: string, data: CvData): CvSaveResult {
   const storage = getStorage();
   if (!storage) return { ok: false, reason: "unavailable" };
-  return writeAt(storage, CV_STORAGE_KEY, serializeCv(data))
+  return writeAt(storage, cvStorageKey(userId), serializeCv(data))
     ? { ok: true }
     : { ok: false, reason: "write-failed" };
 }
 
-/** Remove the saved CV. Never throws. */
-export function clearCv(): void {
+/**
+ * Remove this user's saved CV and their recovery quarantine. Never throws.
+ *
+ * Both keys go: the quarantine exists for parser incidents, not as a place to
+ * keep PII after the user asked to delete their CV. The paper preference and
+ * every other user's keys are deliberately untouched — deleting one CV must
+ * not reach across the browser.
+ */
+export function clearCv(userId: string): void {
   const storage = getStorage();
   if (!storage) return;
-  removeRaw(storage);
+  removeRaw(storage, cvStorageKey(userId));
+  removeRaw(storage, cvRecoveredKey(userId));
 }
 
 /**

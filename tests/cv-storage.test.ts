@@ -9,12 +9,18 @@
  * test. The tests pin the contract the editor relies on: SSR no-ops, write
  * failures reported rather than swallowed (`CvSaveResult`), corrupted/invalid
  * payloads recovered to a clean empty state with the original quarantined under
- * `CV_RECOVERED_KEY` before the bad key is cleared (so recovery is one-time and
- * never the last copy), oversized payloads recovered without a quarantine copy,
- * a future-version value kept untouched and reported as `unsupported`, an empty
- * string stays `empty` and keeps its key, legacy bare objects migrate and are
- * written back as a versioned envelope, and `importCvJson` validates without
- * ever touching storage.
+ * that user's quarantine key before the bad key is cleared (so recovery is
+ * one-time and never the last copy), oversized payloads recovered without a
+ * quarantine copy, a future-version value kept untouched and reported as
+ * `unsupported`, an empty string stays `empty` and keeps its key, legacy bare
+ * objects migrate and are written back as a versioned envelope, and
+ * `importCvJson` validates without ever touching storage.
+ *
+ * Per-user isolation (production review finding S-1): every storage call takes
+ * a user id, two ids never see each other's CV or quarantine, `clearCv` scopes
+ * its deletes, and the pre-scoping single key is adopted once by the first user
+ * to load — without overwriting an existing scoped CV or deleting a value this
+ * build cannot read.
  */
 
 import assert from "node:assert/strict";
@@ -32,10 +38,11 @@ import { EXAMPLE_CV } from "../config/cv/example";
 import { DEFAULT_PAPER_SIZE } from "../lib/cv/pages";
 import {
   CV_PAPER_KEY,
-  CV_RECOVERED_KEY,
-  CV_STORAGE_KEY,
+  CV_STORAGE_PREFIX,
   buildCvFileName,
   clearCv,
+  cvRecoveredKey,
+  cvStorageKey,
   exportCvJson,
   importCvJson,
   loadCv,
@@ -44,6 +51,10 @@ import {
   savePaperSize,
   type CvSaveResult,
 } from "../lib/cv/storage";
+
+/** Two accounts signing in on the same browser. Storage must not mix them. */
+const USER_A = "user_alex";
+const USER_B = "user_blair";
 
 // ---------------------------------------------------------------------------
 // localStorage stub
@@ -85,7 +96,7 @@ class MemoryStorage implements Storage {
  */
 class ThrowingStorage extends MemoryStorage {
   override setItem(key: string, value: string): void {
-    if (key === CV_STORAGE_KEY) {
+    if (key === cvStorageKey(USER_A)) {
       throw new DOMException("Quota exceeded", "QuotaExceededError");
     }
     super.setItem(key, value);
@@ -168,8 +179,8 @@ function sampleCv(): CvData {
   };
 }
 
-function storedRaw(): string | null {
-  return g.localStorage?.getItem(CV_STORAGE_KEY) ?? null;
+function storedRaw(userId: string = USER_A): string | null {
+  return g.localStorage?.getItem(cvStorageKey(userId)) ?? null;
 }
 
 // ---------------------------------------------------------------------------
@@ -177,24 +188,24 @@ function storedRaw(): string | null {
 // ---------------------------------------------------------------------------
 
 test("loadCv returns an empty CV with status 'empty' when the key is missing", () => {
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "empty");
   assert.deepEqual(result.data, createEmptyCv());
 });
 
 test("saveCv then loadCv round-trips the CV and reports 'loaded'", () => {
   const cv = sampleCv();
-  saveCv(cv);
+  saveCv(USER_A, cv);
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "loaded");
   assert.deepEqual(result.data, cv);
 });
 
 test("loadCv recovers from corrupted JSON and clears the bad key", () => {
-  g.localStorage?.setItem(CV_STORAGE_KEY, "this is not json {{{");
+  g.localStorage?.setItem(cvStorageKey(USER_A), "this is not json {{{");
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "recovered");
   assert.deepEqual(result.data, createEmptyCv());
   assert.equal(storedRaw(), null);
@@ -202,7 +213,7 @@ test("loadCv recovers from corrupted JSON and clears the bad key", () => {
 
 test("loadCv recovers from valid JSON that fails schema validation and clears the bad key", () => {
   g.localStorage?.setItem(
-    CV_STORAGE_KEY,
+    cvStorageKey(USER_A),
     JSON.stringify({
       version: CV_STORAGE_VERSION,
       updatedAt: "x",
@@ -210,7 +221,7 @@ test("loadCv recovers from valid JSON that fails schema validation and clears th
     }),
   );
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "recovered");
   assert.deepEqual(result.data, createEmptyCv());
   assert.equal(storedRaw(), null);
@@ -218,9 +229,9 @@ test("loadCv recovers from valid JSON that fails schema validation and clears th
 
 test("loadCv recovers from an oversized stored payload and clears the bad key", () => {
   const oversized = "x".repeat(MAX_PAYLOAD_CHARS + 1);
-  g.localStorage?.setItem(CV_STORAGE_KEY, oversized);
+  g.localStorage?.setItem(cvStorageKey(USER_A), oversized);
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "recovered");
   assert.deepEqual(result.data, createEmptyCv());
   assert.equal(storedRaw(), null);
@@ -232,9 +243,9 @@ test("loadCv keeps an unsupported future-version payload untouched and reports '
     updatedAt: "x",
     data: sampleCv(),
   });
-  g.localStorage?.setItem(CV_STORAGE_KEY, future);
+  g.localStorage?.setItem(cvStorageKey(USER_A), future);
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "unsupported");
   assert.deepEqual(result.data, createEmptyCv());
   // A newer build's CV is valid data this build cannot read — it must survive
@@ -244,7 +255,7 @@ test("loadCv keeps an unsupported future-version payload untouched and reports '
 
 test("a second loadCv after an unsupported load still reports 'unsupported' (the data survived)", () => {
   g.localStorage?.setItem(
-    CV_STORAGE_KEY,
+    cvStorageKey(USER_A),
     JSON.stringify({
       version: CV_STORAGE_VERSION + 1,
       updatedAt: "x",
@@ -252,15 +263,15 @@ test("a second loadCv after an unsupported load still reports 'unsupported' (the
     }),
   );
 
-  assert.equal(loadCv().status, "unsupported");
+  assert.equal(loadCv(USER_A).status, "unsupported");
   // If the key had been cleared, the next load would be a clean `empty`.
-  assert.equal(loadCv().status, "unsupported");
+  assert.equal(loadCv(USER_A).status, "unsupported");
 });
 
 test("loadCv reports an empty stored string as 'empty' and keeps the key", () => {
-  g.localStorage?.setItem(CV_STORAGE_KEY, "");
+  g.localStorage?.setItem(cvStorageKey(USER_A), "");
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "empty");
   assert.deepEqual(result.data, createEmptyCv());
   // Blank is not damage: the key is kept rather than cleared.
@@ -269,9 +280,9 @@ test("loadCv reports an empty stored string as 'empty' and keeps the key", () =>
 
 test("loadCv migrates a legacy bare-object payload and writes back a versioned envelope", () => {
   const legacy = sampleCv();
-  g.localStorage?.setItem(CV_STORAGE_KEY, JSON.stringify(legacy));
+  g.localStorage?.setItem(cvStorageKey(USER_A), JSON.stringify(legacy));
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "migrated");
   assert.deepEqual(result.data, legacy);
 
@@ -286,22 +297,22 @@ test("loadCv migrates a legacy bare-object payload and writes back a versioned e
   assert.deepEqual(envelope.data, legacy);
 
   // A subsequent load reads the envelope cleanly (no second migration).
-  const second = loadCv();
+  const second = loadCv(USER_A);
   assert.equal(second.status, "loaded");
   assert.deepEqual(second.data, legacy);
 });
 
 test("a recovered corrupt load does not poison the next save (bad key is cleared)", () => {
-  g.localStorage?.setItem(CV_STORAGE_KEY, "{broken");
+  g.localStorage?.setItem(cvStorageKey(USER_A), "{broken");
 
-  const recovered = loadCv();
+  const recovered = loadCv(USER_A);
   assert.equal(recovered.status, "recovered");
   assert.equal(storedRaw(), null);
 
   const cv = sampleCv();
-  saveCv(cv);
+  saveCv(USER_A, cv);
 
-  const after = loadCv();
+  const after = loadCv(USER_A);
   assert.equal(after.status, "loaded");
   assert.deepEqual(after.data, cv);
 });
@@ -317,7 +328,7 @@ test("saveCv swallows quota errors and does not throw", () => {
   };
   installStorage(quotaStorage);
 
-  assert.doesNotThrow(() => saveCv(sampleCv()));
+  assert.doesNotThrow(() => saveCv(USER_A, sampleCv()));
 });
 
 test("saveCv swallows a throwing localStorage (blocked storage) and does not throw", () => {
@@ -328,7 +339,7 @@ test("saveCv swallows a throwing localStorage (blocked storage) and does not thr
   // getStorage() probes by writing; make the probe fail too so getStorage()
   // returns null and save becomes a no-op. Either path must not throw.
   installStorage(broken);
-  assert.doesNotThrow(() => saveCv(sampleCv()));
+  assert.doesNotThrow(() => saveCv(USER_A, sampleCv()));
 });
 
 // ---------------------------------------------------------------------------
@@ -336,16 +347,16 @@ test("saveCv swallows a throwing localStorage (blocked storage) and does not thr
 // ---------------------------------------------------------------------------
 
 test("clearCv removes the saved key", () => {
-  saveCv(sampleCv());
+  saveCv(USER_A, sampleCv());
   assert.notEqual(storedRaw(), null);
 
-  clearCv();
+  clearCv(USER_A);
   assert.equal(storedRaw(), null);
 });
 
 test("clearCv does not throw when storage is unavailable", () => {
   removeStorage();
-  assert.doesNotThrow(() => clearCv());
+  assert.doesNotThrow(() => clearCv(USER_A));
 });
 
 // ---------------------------------------------------------------------------
@@ -435,12 +446,12 @@ test("importCvJson rejects an unsupported future version with ok:false", () => {
 test("importCvJson does not mutate existing stored CV on failure", () => {
   const existing = sampleCv();
   existing.contact.fullName = "Kept Name";
-  saveCv(existing);
+  saveCv(USER_A, existing);
 
   const result = importCvJson("not json");
   assert.equal(result.ok, false);
 
-  const after = loadCv();
+  const after = loadCv(USER_A);
   assert.equal(after.status, "loaded");
   assert.equal(after.data.contact.fullName, "Kept Name");
 });
@@ -451,19 +462,19 @@ test("importCvJson does not mutate existing stored CV on failure", () => {
 
 test("loadCv returns empty when window/localStorage are unavailable (SSR)", () => {
   removeStorage();
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "empty");
   assert.deepEqual(result.data, createEmptyCv());
 });
 
 test("saveCv does not throw when window/localStorage are unavailable (SSR)", () => {
   removeStorage();
-  assert.doesNotThrow(() => saveCv(sampleCv()));
+  assert.doesNotThrow(() => saveCv(USER_A, sampleCv()));
 });
 
 test("clearCv is a no-op when window/localStorage are unavailable (SSR)", () => {
   removeStorage();
-  assert.doesNotThrow(() => clearCv());
+  assert.doesNotThrow(() => clearCv(USER_A));
 });
 
 test("getStorage probe failure (blocked storage) makes load return empty and save/clear no-throw", () => {
@@ -480,11 +491,11 @@ test("getStorage probe failure (blocked storage) makes load return empty and sav
   };
   installStorage(blocked);
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "empty");
   assert.deepEqual(result.data, createEmptyCv());
-  assert.doesNotThrow(() => saveCv(sampleCv()));
-  assert.doesNotThrow(() => clearCv());
+  assert.doesNotThrow(() => saveCv(USER_A, sampleCv()));
+  assert.doesNotThrow(() => clearCv(USER_A));
 });
 
 // ---------------------------------------------------------------------------
@@ -493,21 +504,21 @@ test("getStorage probe failure (blocked storage) makes load return empty and sav
 
 test("recovered load still reports recovered when clearing the bad key throws", () => {
   const flaky = new MemoryStorage();
-  flaky.setItem(CV_STORAGE_KEY, "{broken");
+  flaky.setItem(cvStorageKey(USER_A), "{broken");
   const originalRemove = flaky.removeItem.bind(flaky);
   flaky.removeItem = (key: string) => {
-    if (key === CV_STORAGE_KEY) {
+    if (key === cvStorageKey(USER_A)) {
       throw new Error("cannot remove");
     }
     return originalRemove(key);
   };
   installStorage(flaky);
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
   assert.equal(result.status, "recovered");
   assert.deepEqual(result.data, createEmptyCv());
   // The bad key could not be removed — we still surfaced recovery (no throw).
-  assert.equal(flaky.getItem(CV_STORAGE_KEY), "{broken");
+  assert.equal(flaky.getItem(cvStorageKey(USER_A)), "{broken");
 });
 
 // ---------------------------------------------------------------------------
@@ -524,7 +535,7 @@ test("export -> import round-trips a full CV losslessly", () => {
 });
 
 test("a rejected import leaves the saved CV exactly as it was", () => {
-  saveCv(EXAMPLE_CV);
+  saveCv(USER_A, EXAMPLE_CV);
   const before = storedRaw();
 
   const result = importCvJson(
@@ -535,7 +546,7 @@ test("a rejected import leaves the saved CV exactly as it was", () => {
   // Import never writes, so a file the user picked and we refused cannot cost
   // them the CV they already had.
   assert.equal(storedRaw(), before);
-  assert.deepEqual(loadCv().data, EXAMPLE_CV);
+  assert.deepEqual(loadCv(USER_A).data, EXAMPLE_CV);
 });
 
 test("an all-whitespace import is refused as empty, not parsed", () => {
@@ -646,14 +657,14 @@ test("loadCv reads a stored CV whose experience.start is blank (draft, not corru
   const data = sampleCv();
   data.experience[0].start = "";
   const storage = installStorage();
-  storage.setItem(CV_STORAGE_KEY, serializeCv(data));
+  storage.setItem(cvStorageKey(USER_A), serializeCv(data));
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
 
   assert.equal(result.status, "loaded");
   assert.equal(result.data.experience[0].start, "");
   // The key must still be there (not deleted as "recovered").
-  assert.equal(typeof storage.getItem(CV_STORAGE_KEY), "string");
+  assert.equal(typeof storage.getItem(cvStorageKey(USER_A)), "string");
 });
 
 test("importCvJson accepts a draft with a blank experience.start", () => {
@@ -674,13 +685,13 @@ test("loadCv keeps a non-numeric-version envelope as unsupported (does not delet
     data: sampleCv(),
   });
   const storage = installStorage();
-  storage.setItem(CV_STORAGE_KEY, raw);
+  storage.setItem(cvStorageKey(USER_A), raw);
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
 
   assert.equal(result.status, "unsupported");
   assert.deepEqual(result.data, createEmptyCv());
-  assert.equal(storage.getItem(CV_STORAGE_KEY), raw);
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), raw);
 });
 
 test("loadCv migrates a legacy CV but does not write back when the envelope would exceed the cap", () => {
@@ -755,15 +766,15 @@ test("loadCv migrates a legacy CV but does not write back when the envelope woul
   );
 
   const storage = installStorage();
-  storage.setItem(CV_STORAGE_KEY, bare);
+  storage.setItem(cvStorageKey(USER_A), bare);
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
 
   // The data is usable this session...
   assert.equal(result.status, "migrated");
   // ...but the over-cap envelope was NOT written back, so the original bare
   // value (which this build can still read and migrate) remains.
-  assert.equal(storage.getItem(CV_STORAGE_KEY), bare);
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), bare);
 });
 
 // ---------------------------------------------------------------------------
@@ -771,8 +782,8 @@ test("loadCv migrates a legacy CV but does not write back when the envelope woul
 // ---------------------------------------------------------------------------
 
 test("saveCv reports { ok: true } when storage accepts the write", () => {
-  assert.deepEqual(saveCv(sampleCv()), { ok: true });
-  assert.equal(loadCv().status, "loaded");
+  assert.deepEqual(saveCv(USER_A, sampleCv()), { ok: true });
+  assert.equal(loadCv(USER_A).status, "loaded");
 });
 
 test("saveCv reports write-failed instead of throwing when storage refuses the CV write", () => {
@@ -780,61 +791,256 @@ test("saveCv reports write-failed instead of throwing when storage refuses the C
 
   let result: CvSaveResult | undefined;
   assert.doesNotThrow(() => {
-    result = saveCv(sampleCv());
+    result = saveCv(USER_A, sampleCv());
   });
   // A full quota, a privacy mode, or a blocked storage all look like this from
   // the writer's side; the caller must be told, not handed a silent success.
   assert.deepEqual(result, { ok: false, reason: "write-failed" });
-  assert.equal(storage.getItem(CV_STORAGE_KEY), null);
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), null);
 });
 
 test("saveCv reports unavailable when there is no storage host (SSR / blocked)", () => {
   removeStorage();
-  assert.deepEqual(saveCv(sampleCv()), { ok: false, reason: "unavailable" });
+  assert.deepEqual(saveCv(USER_A, sampleCv()), {
+    ok: false,
+    reason: "unavailable",
+  });
 });
 
 test("loadCv quarantines an invalid payload before clearing the CV key", () => {
   const raw = "this is not json {{{";
-  g.localStorage?.setItem(CV_STORAGE_KEY, raw);
+  g.localStorage?.setItem(cvStorageKey(USER_A), raw);
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
 
   assert.equal(result.status, "recovered");
   // The unusable key is cleared so recovery does not repeat on every visit...
   assert.equal(storedRaw(), null);
   // ...but the original is kept under the quarantine key, so a parser bug is a
   // recoverable incident rather than silent data loss.
-  assert.equal(g.localStorage?.getItem(CV_RECOVERED_KEY), raw);
+  assert.equal(g.localStorage?.getItem(cvRecoveredKey(USER_A)), raw);
 });
 
 test("loadCv does not quarantine an over-cap payload", () => {
   const oversized = "x".repeat(MAX_PAYLOAD_CHARS + 1);
-  g.localStorage?.setItem(CV_STORAGE_KEY, oversized);
+  g.localStorage?.setItem(cvStorageKey(USER_A), oversized);
 
-  const result = loadCv();
+  const result = loadCv(USER_A);
 
   assert.equal(result.status, "recovered");
   assert.equal(storedRaw(), null);
   // A value too large to be a valid CV is not worth duplicating — it may be the
   // thing that filled the quota — so only the clear happens.
-  assert.equal(g.localStorage?.getItem(CV_RECOVERED_KEY), null);
+  assert.equal(g.localStorage?.getItem(cvRecoveredKey(USER_A)), null);
 });
 
 test("quarantining leaves the paper preference and later loads untouched", () => {
   const storage = installStorage();
   storage.setItem(CV_PAPER_KEY, "letter");
-  storage.setItem(CV_STORAGE_KEY, "{broken");
+  storage.setItem(cvStorageKey(USER_A), "{broken");
 
-  assert.equal(loadCv().status, "recovered");
-  assert.equal(storage.getItem(CV_RECOVERED_KEY), "{broken");
+  assert.equal(loadCv(USER_A).status, "recovered");
+  assert.equal(storage.getItem(cvRecoveredKey(USER_A)), "{broken");
   // The quarantine is a separate key; it must not be able to disturb the
   // printing preference.
   assert.equal(storage.getItem(CV_PAPER_KEY), "letter");
   // Recovery is still one-time: the next load is a clean empty state, not a
   // second recovery.
-  assert.equal(loadCv().status, "empty");
+  assert.equal(loadCv(USER_A).status, "empty");
 
   // And saving after recovery writes normally.
-  assert.deepEqual(saveCv(sampleCv()), { ok: true });
-  assert.equal(loadCv().status, "loaded");
+  assert.deepEqual(saveCv(USER_A, sampleCv()), { ok: true });
+  assert.equal(loadCv(USER_A).status, "loaded");
+});
+
+// ---------------------------------------------------------------------------
+// Per-user scoping (production review finding S-1)
+// ---------------------------------------------------------------------------
+
+test("cvStorageKey and cvRecoveredKey are per user and never the shared legacy key", () => {
+  // Different accounts must land on different keys, or the isolation below is
+  // theatre.
+  assert.notEqual(cvStorageKey(USER_A), cvStorageKey(USER_B));
+  assert.notEqual(cvRecoveredKey(USER_A), cvRecoveredKey(USER_B));
+  // A user's CV and quarantine are also distinct from each other.
+  assert.notEqual(cvStorageKey(USER_A), cvRecoveredKey(USER_A));
+
+  assert.equal(cvStorageKey(USER_A), `${CV_STORAGE_PREFIX}:${USER_A}`);
+  assert.equal(cvRecoveredKey(USER_A), `lynxdev:cv:recovered:v1:${USER_A}`);
+  assert.ok(cvStorageKey(USER_A).includes("lynxdev:cv"));
+  assert.ok(cvRecoveredKey(USER_A).includes("lynxdev:cv"));
+
+  // The scoped key is never the bare prefix: that is the old shared key, and
+  // writing to it is exactly the leak this scope closes.
+  assert.notEqual(cvStorageKey(USER_A), CV_STORAGE_PREFIX);
+});
+
+test("two users are isolated: each load sees only their own CV", () => {
+  const cvA = sampleCv();
+  const cvB = sampleCv();
+  cvB.contact.fullName = "Blair Chen";
+
+  saveCv(USER_A, cvA);
+  // B has never saved anything. Before this scope, B would have loaded A's CV.
+  assert.equal(loadCv(USER_B).status, "empty");
+
+  saveCv(USER_B, cvB);
+
+  const readA = loadCv(USER_A);
+  assert.equal(readA.status, "loaded");
+  assert.equal(readA.data.contact.fullName, "Alex Rivera");
+
+  const readB = loadCv(USER_B);
+  assert.equal(readB.status, "loaded");
+  assert.equal(readB.data.contact.fullName, "Blair Chen");
+});
+
+test("loadCv adopts a valid legacy CV for the first user and removes the legacy key", () => {
+  const legacy = sampleCv();
+  legacy.contact.fullName = "Legacy Owner";
+  // The exact string the pre-scoping build wrote, so `updatedAt` and `version`
+  // can be compared byte-for-byte after adoption.
+  const legacyRaw = serializeCv(legacy);
+  const storage = installStorage();
+  storage.setItem(CV_STORAGE_PREFIX, legacyRaw);
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "loaded");
+  assert.deepEqual(result.data, legacy);
+  // Copied raw, not re-serialised: the envelope (version/updatedAt) survives.
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), legacyRaw);
+  // Removed only after the scoped write succeeded, so the next user cannot see
+  // it and the first user cannot be handed it twice.
+  assert.equal(storage.getItem(CV_STORAGE_PREFIX), null);
+});
+
+test("legacy adoption also handles a bare-object legacy payload (migration)", () => {
+  // The first build stored a bare object; adopting it must still run it through
+  // the normal migration write-back rather than returning it unversioned.
+  const legacy = sampleCv();
+  const storage = installStorage();
+  storage.setItem(CV_STORAGE_PREFIX, JSON.stringify(legacy));
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "migrated");
+  assert.deepEqual(result.data, legacy);
+  const scoped = storage.getItem(cvStorageKey(USER_A));
+  assert.notEqual(scoped, null);
+  const envelope = JSON.parse(scoped as string) as { version: number };
+  assert.equal(envelope.version, CV_STORAGE_VERSION);
+  assert.equal(storage.getItem(CV_STORAGE_PREFIX), null);
+});
+
+test("legacy adoption never overwrites an existing scoped CV and leaves the legacy value alone", () => {
+  const scoped = sampleCv();
+  scoped.contact.fullName = "Scoped Owner";
+  const legacy = sampleCv();
+  legacy.contact.fullName = "Legacy Owner";
+  const legacyRaw = serializeCv(legacy);
+
+  const storage = installStorage();
+  storage.setItem(cvStorageKey(USER_A), serializeCv(scoped));
+  storage.setItem(CV_STORAGE_PREFIX, legacyRaw);
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "loaded");
+  assert.equal(result.data.contact.fullName, "Scoped Owner");
+  // The legacy value belongs to someone (or something) else; do not destroy it
+  // just because this user already has a CV.
+  assert.equal(storage.getItem(CV_STORAGE_PREFIX), legacyRaw);
+});
+
+test("legacy adoption is refused for an invalid payload: value stays, user starts empty", () => {
+  const storage = installStorage();
+  storage.setItem(CV_STORAGE_PREFIX, "{not json");
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "empty");
+  assert.deepEqual(result.data, createEmptyCv());
+  // This build cannot know who the bad value belongs to, so it must not delete
+  // or quarantine it under the current user.
+  assert.equal(storage.getItem(CV_STORAGE_PREFIX), "{not json");
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), null);
+  assert.equal(storage.getItem(cvRecoveredKey(USER_A)), null);
+});
+
+test("legacy adoption is refused for an oversized payload", () => {
+  const oversized = "x".repeat(MAX_PAYLOAD_CHARS + 1);
+  const storage = installStorage();
+  storage.setItem(CV_STORAGE_PREFIX, oversized);
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "empty");
+  assert.equal(storage.getItem(CV_STORAGE_PREFIX), oversized);
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), null);
+});
+
+test("legacy adoption is refused for a newer-version payload", () => {
+  const future = JSON.stringify({
+    version: CV_STORAGE_VERSION + 1,
+    updatedAt: "x",
+    data: sampleCv(),
+  });
+  const storage = installStorage();
+  storage.setItem(CV_STORAGE_PREFIX, future);
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "empty");
+  // A newer build's CV is exactly the value a rollback must not destroy.
+  assert.equal(storage.getItem(CV_STORAGE_PREFIX), future);
+});
+
+test("a blank scoped value is not replaced by a legacy CV (null, not '', triggers adoption)", () => {
+  const legacyRaw = serializeCv(sampleCv());
+  const storage = installStorage();
+  storage.setItem(cvStorageKey(USER_A), "");
+  storage.setItem(CV_STORAGE_PREFIX, legacyRaw);
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "empty");
+  // The user's own blank value is theirs; adoption only fills a truly missing
+  // key.
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), "");
+  assert.equal(storage.getItem(CV_STORAGE_PREFIX), legacyRaw);
+});
+
+test("quarantine is written under the user's own key, not another user's", () => {
+  const raw = "{broken user a only";
+  const storage = installStorage();
+  storage.setItem(cvStorageKey(USER_A), raw);
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "recovered");
+  assert.equal(storage.getItem(cvRecoveredKey(USER_A)), raw);
+  assert.equal(storage.getItem(cvRecoveredKey(USER_B)), null);
+  assert.equal(storage.getItem(cvStorageKey(USER_B)), null);
+});
+
+test("clearCv removes the user's CV and quarantine but leaves other users and paper alone", () => {
+  const storage = installStorage();
+  saveCv(USER_A, sampleCv());
+  saveCv(USER_B, sampleCv());
+  storage.setItem(cvRecoveredKey(USER_A), "quarantined-a");
+  storage.setItem(cvRecoveredKey(USER_B), "quarantined-b");
+  storage.setItem(CV_PAPER_KEY, "letter");
+
+  clearCv(USER_A);
+
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), null);
+  // The quarantine holds a CV too; leaving it behind would keep the PII the
+  // user just asked to delete.
+  assert.equal(storage.getItem(cvRecoveredKey(USER_A)), null);
+  // Another account's CV and quarantine, and a device printing preference, are
+  // out of scope for this delete.
+  assert.notEqual(storage.getItem(cvStorageKey(USER_B)), null);
+  assert.equal(storage.getItem(cvRecoveredKey(USER_B)), "quarantined-b");
+  assert.equal(storage.getItem(CV_PAPER_KEY), "letter");
 });
