@@ -370,3 +370,104 @@ None blocking. Deferred to a later plan if wanted: multiple named CVs (envelope 
 3. Import the exported file back → confirm dialog shows; click "Download current CV" inside the dialog → a file downloads and the dialog stays open; then "Replace with import" applies it. Toast says "now in the editor" (no save promise).
 4. Simulate conflict: in DevTools set `localStorage["lynxdev:cv:v1"]` to `{"version":"2","data":{}}`, reload → banner shows "saving paused", Download JSON and Import JSON are disabled with reasons, Clear dialog warns there is no readable copy to download.
 5. Oversized-state indicator is not reachable through normal typing (schema limits sit under the cap after A), but the unit tests pin the reason/copy; confirm no regression on normal save indicator ("Saved in this browser" after an edit).
+
+## 13. Post-review fix T1 — truthful writes + quarantine (committed `d4c01d6`)
+
+Source: `docs/production-review-cv-builder.md` (committed `037d1f3`), findings **L-1** and **R-2**.
+
+**L-1 — the indicator could claim a write that never happened.** `writeAt` caught every
+`setItem` error and returned `void`, `saveCv` returned `void`, and `persist` returned
+`"ok"` unconditionally, so quota-full / blocked / private-mode storage still showed
+"Saved in this browser" over a CV that was never written.
+
+- `writeAt` → `boolean`; `saveCv` → `CvSaveResult` (`{ ok: true }` |
+  `{ ok: false; reason: "unavailable" | "write-failed" }`), still never throwing.
+- `persist` maps a refusal to a new `"storage-failed"` indicator state and toasts
+  **once per session** on the autosave path only; `flush` (pagehide/hidden/unmount)
+  updates the indicator where a toast could not be seen.
+- Download stays enabled: a CV that cannot be written is still valid, and export is
+  the escape hatch.
+
+**R-2 — a corrupt payload was deleted, not quarantined.** The `recovered` branch now
+copies the raw value to `lynxdev:cv:recovered:v1` before clearing the CV key, guarded by
+the existing `MAX_PAYLOAD_CHARS` (an over-cap value may be what filled the quota). The
+returned status, the one-time toast and the `unsupported`/whitespace-`empty`/migration
+guarantees are unchanged.
+
+**Files:** `lib/cv/storage.ts`, `app/(routes)/cv-builder/_components/CvBuilder.tsx`,
+`app/(routes)/cv-builder/_components/CvToolbar.tsx`, `tests/cv-storage.test.ts`.
+
+**Measured:** `npx tsc --noEmit` exit 0; `npm test` **1034 pass / 154 suites / 0 fail**
+(baseline 1028); Prettier clean; `npm run build` clean with `/cv-builder` still `○`.
+Two mutations observed red and restored byte-identically (`storage.ts`
+`46460252…`): the quarantine cap guard removed → over-cap test red; `saveCv` returning
+`{ ok: true }` unconditionally → `write-failed` test red. Both re-verified by the lead.
+
+**Not proven here:** the amber indicator and the once-per-session toast are `.tsx` with
+no renderer in this repo. Manual: override `Storage.prototype.setItem` to throw for
+`lynxdev:cv:v1`, type, confirm one toast + amber copy + working Download; restore and
+confirm "Saved in this browser" returns. Also: corrupt value → one-time recovery toast,
+raw string present at the quarantine key, second reload clean.
+
+**Decision recorded, not implemented here:** `clearCv` does not yet remove the quarantine
+key. It is being closed with the per-user scoping work (T2), where clearing also has to
+be scoped — a shared device must not keep a copy after "Clear".
+
+## 14. Post-review fix T2 — per-user storage keys (implemented 2026-12-11, uncommitted)
+
+Source: `docs/production-review-cv-builder.md`, finding **S-1**. The CV used one
+origin-wide key (`lynxdev:cv:v1`), so on a shared browser user B loaded user A's CV after
+A signed out — name, email, phone, employers — and B's first edit overwrote it.
+
+**API change (required, not optional):** `loadCv(userId)`, `saveCv(userId, data)` and
+`clearCv(userId)`. `CV_STORAGE_KEY`/`CV_RECOVERED_KEY` became `CV_STORAGE_PREFIX`,
+`cvStorageKey(userId)` (`lynxdev:cv:v1:<id>`) and `cvRecoveredKey(userId)`. An optional
+scope would invite a future caller to fall back to the shared key, which is the defect.
+
+**One-time legacy adoption.** When the scoped key is `null` (not `""` — a blank value is
+the user's) and the legacy value is within `MAX_PAYLOAD_CHARS` *and* parses, the raw
+string is copied to the scoped key (preserving `version`/`updatedAt`), the legacy key is
+removed only after that write succeeded, and the normal parse flow continues (so
+migration still writes back). Invalid/oversized/newer-version legacy values are left
+untouched and the user starts `empty`: this build cannot know whose CV it is, so deleting
+or quarantining it under the current user would destroy someone else's data. Accepted
+consequence, recorded in code: the first user to load after deploy claims the pre-existing
+CV, then the legacy key is gone.
+
+**Quarantine is per user** (`lynxdev:cv:recovered:v1:<id>`) — a quarantined CV is still a
+CV. `clearCv` now removes the scoped CV **and** the scoped quarantine, leaving `paper` and
+other users alone. Paper size stays global: a device printing preference, not PII.
+
+**`CvBuilder.tsx`** uses `useUser()` client-side — **not** server `auth()` — so
+`/cv-builder` stays prerendered (`○`); reading the id on the server would make it a
+function-per-request and invalidate the review's cost model (§1). The load effect is gated
+on `isUserLoaded && userId`; the id is mirrored into `userIdRef` so `persist` stays a
+stable `[]`-dep callback that refuses to write while the id is unknown (no shared-key
+fallback). `loadedUserId` makes `ready = hydrated && loadedUserId === userId`, so the frame
+between a same-tab account switch and the load renders the skeleton instead of the previous
+user's document. A signed-out state (unreachable behind `proxy.ts`) renders an honest
+`Alert` rather than a skeleton that never resolves.
+
+**Files:** `lib/cv/storage.ts`, `app/(routes)/cv-builder/_components/CvBuilder.tsx`,
+`tests/cv-storage.test.ts`.
+
+**Measured:** `npx tsc --noEmit` exit 0; `npm test` **1045 pass / 154 suites / 0 fail**
+(1034 → +11; storage suite 60); Prettier clean; `npm run build` clean with `/cv-builder`
+still `○`. Mutations re-run by the lead and restored byte-identically (`storage.ts`
+`6399c9c9…fd09c9`): `cvStorageKey` ignoring the id → 10 failures; quarantine delete
+removed from `clearCv` → 1 failure.
+
+**Not reachable by `node:test` (manual):** the `useUser` gate, the same-tab account-switch
+reset (no stale document, no write to the new user's key), the signed-out `Alert`, and the
+skeleton → builder transition.
+
+**Manual test checklist:**
+1. Signed in as A, edit a CV with a distinctive name; after the indicator says "Saved in
+   this browser", DevTools shows `lynxdev:cv:v1:<A id>` (`await window.Clerk.user.id`).
+2. Sign out, sign in as B in the same browser → the builder is empty, no A data anywhere
+   on screen; `lynxdev:cv:v1:<B id>` is absent.
+3. B types → B's key appears; sign back in as A → A's CV is intact and B's key is untouched.
+4. Adoption: remove the scoped key, copy its value into `lynxdev:cv:v1`, reload as A →
+   the CV reappears, the legacy key is gone, the scoped key is rewritten.
+5. Clear as A → both `lynxdev:cv:v1:<A id>` and `lynxdev:cv:recovered:v1:<A id>` are gone;
+   `lynxdev:cv:paper:v1` and B's keys remain.
