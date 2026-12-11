@@ -62,6 +62,10 @@ const AUTOSAVE_DELAY_MS = 500;
  *   the same treatment for in-app navigation.
  * - Nothing is written before hydration finishes, and nothing is written when
  *   nothing changed: arriving at the page does not count as an edit.
+ * - A write the browser refuses (quota, privacy mode) is *reported*, not
+ *   swallowed: the indicator says the CV is not saved and the autosave path
+ *   toasts once per session. A "Saved" claim over data that disappears on close
+ *   is the most damaging lie this screen could tell.
  * - Autosave is paused while a CV from another envelope version occupies
  *   storage (`loadCv` reports `unsupported`). The form still works in memory,
  *   but nothing is written and a visible notice explains why — otherwise the
@@ -84,12 +88,18 @@ const AUTOSAVE_DELAY_MS = 500;
  *   must not impose a page size on whoever opens it.
  */
 /** What one attempt at writing the CV produced. */
-type PersistOutcome = "ok" | "invalid" | "too-large" | "paused";
+type PersistOutcome =
+  | "ok"
+  | "invalid"
+  | "too-large"
+  | "paused"
+  | "storage-failed";
 
 /** Maps a write attempt to the indicator state the toolbar renders. */
 function saveStateFor(outcome: PersistOutcome): CvSaveState {
   if (outcome === "ok") return "saved";
   if (outcome === "too-large") return "too-large";
+  if (outcome === "storage-failed") return "storage-failed";
   // "invalid" and "paused" both mean nothing was written; the indicator shows
   // the paused copy from its own prop, so "error" is only reachable for a
   // malformed value.
@@ -122,6 +132,12 @@ export default function CvBuilder() {
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const conflictRef = useRef(false);
+  /**
+   * Whether this session has already told the user that storage refused the
+   * write. The indicator is truthful but quiet, and this is a data-loss
+   * condition, so it gets one toast — not one per keystroke burst.
+   */
+  const storageFailureToastRef = useRef(false);
 
   // Read storage once, after mount. `loadCv` never throws; a corrupt value
   // comes back as `recovered` with an empty CV, so the user gets a fresh start
@@ -158,9 +174,10 @@ export default function CvBuilder() {
   }, []);
 
   /**
-   * Single write path. Returns *why* it did not write, because "invalid" and
-   * "too large" need different words on screen — and only one of them has a
-   * field the user can go and fix.
+   * Single write path. Returns *why* it did not write, because "invalid",
+   * "too large" and "storage refused it" need different words on screen — and
+   * the first two have something the user can go and fix, while the last one is
+   * a browser condition whose only escape is a backup.
    */
   const persist = useCallback((next: CvData): PersistOutcome => {
     // While another build's CV is stored, any write would destroy it. This is
@@ -168,8 +185,8 @@ export default function CvBuilder() {
     if (conflictRef.current) return "paused";
     const savability = inspectCvSavability(next);
     if (!savability.ok) return savability.reason;
-    saveCv(next);
-    return "ok";
+    const result = saveCv(next);
+    return result.ok ? "ok" : "storage-failed";
   }, []);
 
   /** Clear the pending timer and write whatever the form currently holds. */
@@ -210,6 +227,18 @@ export default function CvBuilder() {
       timerRef.current = null;
       const outcome = persist(data);
       setSaveState(saveStateFor(outcome));
+      // This is the path where a toast can actually be seen, so it is the one
+      // that warns. `flush` runs on pagehide/unmount, where a toast is pointless
+      // or immediately destroyed — it only updates the indicator. Once per
+      // session: a failed write repeats on every burst, and an error toast per
+      // 500 ms would read as a malfunction.
+      if (outcome === "storage-failed" && !storageFailureToastRef.current) {
+        storageFailureToastRef.current = true;
+        toast.error("This browser refused to save your CV", {
+          description:
+            "Storage is full or blocked. Your edits are still in this tab, but they will be lost if you close it — download a backup from the toolbar.",
+        });
+      }
     }, AUTOSAVE_DELAY_MS);
 
     return () => {

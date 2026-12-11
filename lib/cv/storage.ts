@@ -15,10 +15,14 @@
  * - Every function is SSR-safe: when `window`/`localStorage` is unavailable
  *   (server render, blocked storage) it returns a safe default and never
  *   throws.
- * - `saveCv` and `clearCv` fail silently (quota / privacy mode), matching the
- *   `lib/roadmap-progress.ts` pattern. In-memory editor state still works.
+ * - `saveCv` never throws and reports whether the write actually happened
+ *   (`CvSaveResult`), so the UI cannot claim "saved" over a quota/privacy-mode
+ *   failure. `clearCv` stays a silent no-op — there is nothing to report.
+ *   In-memory editor state still works in every failure case.
  * - A corrupt, invalid, or oversized stored value never crashes the caller.
- *   `loadCv` reports it as `recovered`, removes the bad key (best-effort; a
+ *   `loadCv` reports it as `recovered`, quarantines the raw value under
+ *   `CV_RECOVERED_KEY` when it fits the payload cap (so a parser regression
+ *   cannot destroy the only copy), then removes the bad key (best-effort; a
  *   storage error during cleanup is swallowed) so the next load is a clean
  *   `empty`, and the UI can toast once.
  * - A stored value written by a different envelope version is kept, not
@@ -58,6 +62,19 @@ export const CV_STORAGE_KEY = "lynxdev:cv:v1";
  * can never make a CV unreadable.
  */
 export const CV_PAPER_KEY = "lynxdev:cv:paper:v1";
+
+/**
+ * One-slot quarantine of the last payload `loadCv` could not read. It exists so
+ * a parser bug destroys no data: the bad value is copied here before the CV key
+ * is cleared, which means a later, fixed build can still recover the CV. Only
+ * the most recent unrecoverable value is kept — this is a support lever, not a
+ * history — and nothing reads or deletes it automatically.
+ */
+export const CV_RECOVERED_KEY = "lynxdev:cv:recovered:v1";
+
+export type CvSaveResult =
+  | { ok: true }
+  | { ok: false; reason: "unavailable" | "write-failed" };
 
 export type CvLoadStatus =
   | "empty"
@@ -106,12 +123,20 @@ function readRaw(storage: StorageLike): string | null {
  * Silent write. Takes the key explicitly: an earlier single-key version let a
  * second feature (paper size) write its value into the CV slot, which is the
  * kind of bug that looks like "my CV turned into a piece of text".
+ *
+ * Returns whether `setItem` actually succeeded. Never throws: a quota,
+ * privacy-mode or blocked-storage error is reported as `false`, because a
+ * caller that claims success over a swallowed exception is a lie the user only
+ * discovers after closing the tab.
  */
-function writeAt(storage: StorageLike, key: string, value: string): void {
+function writeAt(storage: StorageLike, key: string, value: string): boolean {
   try {
     storage.setItem(key, value);
+    return true;
   } catch {
-    // Quota / privacy mode — fail silently; in-memory state still works.
+    // Quota / privacy mode — fail silently but truthfully; in-memory state
+    // still works.
+    return false;
   }
 }
 
@@ -131,8 +156,9 @@ function removeRaw(storage: StorageLike): void {
  * - valid envelope             -> loaded
  * - legacy bare obj            -> migrated (and the migrated envelope is
  *   persisted back)
- * - corrupt/invalid/too-large  -> recovered (bad key cleared best-effort so the
- *   toast is a one-time signal, not a loop)
+ * - corrupt/invalid/too-large  -> recovered (raw value quarantined under
+ *   `CV_RECOVERED_KEY` when it fits the cap, then the bad key is cleared
+ *   best-effort so the toast is a one-time signal, not a loop)
  * - unsupported-version        -> unsupported (key kept untouched; the caller
  *   pauses writes so a rollback cannot erase a newer build's CV)
  */
@@ -159,9 +185,22 @@ export function loadCv(): CvLoadResult {
       return { data: createEmptyCv(), status: "unsupported" };
     }
 
-    // The stored value is unusable. Clear it so a subsequent load sees a clean
-    // "empty" state rather than recovering (and toasting) on every visit. The
-    // clear is best-effort; the returned status still signals recovery.
+    // The stored value is unusable. Quarantine the original before clearing it
+    // so a parser regression cannot destroy the only copy: the user starts
+    // fresh, but a later build (or support) can still read what was here.
+    //
+    // Only values within the payload cap are copied. A too-large value is not
+    // worth duplicating — it may be what filled the quota in the first place —
+    // and the cap is the one size this module already reasons about everywhere
+    // else. The copy is best-effort: `writeAt` cannot throw, and a failed
+    // quarantine must not stop the clear that prevents a recovery loop.
+    if (raw.length <= MAX_PAYLOAD_CHARS) {
+      writeAt(storage, CV_RECOVERED_KEY, raw);
+    }
+
+    // Clear the bad key so a subsequent load sees a clean "empty" state rather
+    // than recovering (and toasting) on every visit. The clear is best-effort;
+    // the returned status still signals recovery.
     removeRaw(storage);
     return { data: createEmptyCv(), status: "recovered" };
   }
@@ -185,11 +224,21 @@ export function loadCv(): CvLoadResult {
   return { data: result.data, status: "loaded" };
 }
 
-/** Persist a CV as the versioned envelope. Never throws. */
-export function saveCv(data: CvData): void {
+/**
+ * Persist a CV as the versioned envelope. Never throws; reports whether the
+ * write happened so the caller can tell the truth in the save indicator.
+ *
+ * `unavailable` covers both "no storage at all" (SSR) and "storage throws on
+ * probe" — from the writer's point of view they are the same: nothing can be
+ * stored. `write-failed` means storage was reachable but refused this write
+ * (quota full, privacy mode).
+ */
+export function saveCv(data: CvData): CvSaveResult {
   const storage = getStorage();
-  if (!storage) return;
-  writeAt(storage, CV_STORAGE_KEY, serializeCv(data));
+  if (!storage) return { ok: false, reason: "unavailable" };
+  return writeAt(storage, CV_STORAGE_KEY, serializeCv(data))
+    ? { ok: true }
+    : { ok: false, reason: "write-failed" };
 }
 
 /** Remove the saved CV. Never throws. */

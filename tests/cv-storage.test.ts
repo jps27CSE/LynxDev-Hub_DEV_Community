@@ -6,13 +6,15 @@
  *
  * No DOM/jsdom: `globalThis.window` and `globalThis.localStorage` are stubbed
  * with a small in-memory `Storage` implementation and restored after each
- * test. The tests pin the contract the editor relies on: SSR no-ops, silent
- * quota failures, corrupted/invalid/oversized values recover to a clean empty
- * state (and clear the bad key so recovery is one-time), a future-version value
- * is kept untouched and reported as `unsupported`, an empty string stays
- * `empty` and keeps its key, legacy bare objects migrate and are written back as
- * a versioned envelope, and `importCvJson` validates without ever touching
- * storage.
+ * test. The tests pin the contract the editor relies on: SSR no-ops, write
+ * failures reported rather than swallowed (`CvSaveResult`), corrupted/invalid
+ * payloads recovered to a clean empty state with the original quarantined under
+ * `CV_RECOVERED_KEY` before the bad key is cleared (so recovery is one-time and
+ * never the last copy), oversized payloads recovered without a quarantine copy,
+ * a future-version value kept untouched and reported as `unsupported`, an empty
+ * string stays `empty` and keeps its key, legacy bare objects migrate and are
+ * written back as a versioned envelope, and `importCvJson` validates without
+ * ever touching storage.
  */
 
 import assert from "node:assert/strict";
@@ -30,6 +32,7 @@ import { EXAMPLE_CV } from "../config/cv/example";
 import { DEFAULT_PAPER_SIZE } from "../lib/cv/pages";
 import {
   CV_PAPER_KEY,
+  CV_RECOVERED_KEY,
   CV_STORAGE_KEY,
   buildCvFileName,
   clearCv,
@@ -39,6 +42,7 @@ import {
   loadPaperSize,
   saveCv,
   savePaperSize,
+  type CvSaveResult,
 } from "../lib/cv/storage";
 
 // ---------------------------------------------------------------------------
@@ -70,6 +74,21 @@ class MemoryStorage implements Storage {
 
   setItem(key: string, value: string): void {
     this.map.set(key, String(value));
+  }
+}
+
+/**
+ * A full browser: the `getStorage` probe (its own key) succeeds, so storage is
+ * reachable, but the CV write is refused. That is the case `saveCv` must report
+ * as `write-failed`. A storage that throws on *every* `setItem` fails the probe
+ * instead and is covered by the `unavailable` tests below.
+ */
+class ThrowingStorage extends MemoryStorage {
+  override setItem(key: string, value: string): void {
+    if (key === CV_STORAGE_KEY) {
+      throw new DOMException("Quota exceeded", "QuotaExceededError");
+    }
+    super.setItem(key, value);
   }
 }
 
@@ -745,4 +764,77 @@ test("loadCv migrates a legacy CV but does not write back when the envelope woul
   // ...but the over-cap envelope was NOT written back, so the original bare
   // value (which this build can still read and migrate) remains.
   assert.equal(storage.getItem(CV_STORAGE_KEY), bare);
+});
+
+// ---------------------------------------------------------------------------
+// 2026-12-11 fix round: write results (L-1) and quarantine on recovery (R-2)
+// ---------------------------------------------------------------------------
+
+test("saveCv reports { ok: true } when storage accepts the write", () => {
+  assert.deepEqual(saveCv(sampleCv()), { ok: true });
+  assert.equal(loadCv().status, "loaded");
+});
+
+test("saveCv reports write-failed instead of throwing when storage refuses the CV write", () => {
+  const storage = installStorage(new ThrowingStorage());
+
+  let result: CvSaveResult | undefined;
+  assert.doesNotThrow(() => {
+    result = saveCv(sampleCv());
+  });
+  // A full quota, a privacy mode, or a blocked storage all look like this from
+  // the writer's side; the caller must be told, not handed a silent success.
+  assert.deepEqual(result, { ok: false, reason: "write-failed" });
+  assert.equal(storage.getItem(CV_STORAGE_KEY), null);
+});
+
+test("saveCv reports unavailable when there is no storage host (SSR / blocked)", () => {
+  removeStorage();
+  assert.deepEqual(saveCv(sampleCv()), { ok: false, reason: "unavailable" });
+});
+
+test("loadCv quarantines an invalid payload before clearing the CV key", () => {
+  const raw = "this is not json {{{";
+  g.localStorage?.setItem(CV_STORAGE_KEY, raw);
+
+  const result = loadCv();
+
+  assert.equal(result.status, "recovered");
+  // The unusable key is cleared so recovery does not repeat on every visit...
+  assert.equal(storedRaw(), null);
+  // ...but the original is kept under the quarantine key, so a parser bug is a
+  // recoverable incident rather than silent data loss.
+  assert.equal(g.localStorage?.getItem(CV_RECOVERED_KEY), raw);
+});
+
+test("loadCv does not quarantine an over-cap payload", () => {
+  const oversized = "x".repeat(MAX_PAYLOAD_CHARS + 1);
+  g.localStorage?.setItem(CV_STORAGE_KEY, oversized);
+
+  const result = loadCv();
+
+  assert.equal(result.status, "recovered");
+  assert.equal(storedRaw(), null);
+  // A value too large to be a valid CV is not worth duplicating — it may be the
+  // thing that filled the quota — so only the clear happens.
+  assert.equal(g.localStorage?.getItem(CV_RECOVERED_KEY), null);
+});
+
+test("quarantining leaves the paper preference and later loads untouched", () => {
+  const storage = installStorage();
+  storage.setItem(CV_PAPER_KEY, "letter");
+  storage.setItem(CV_STORAGE_KEY, "{broken");
+
+  assert.equal(loadCv().status, "recovered");
+  assert.equal(storage.getItem(CV_RECOVERED_KEY), "{broken");
+  // The quarantine is a separate key; it must not be able to disturb the
+  // printing preference.
+  assert.equal(storage.getItem(CV_PAPER_KEY), "letter");
+  // Recovery is still one-time: the next load is a clean empty state, not a
+  // second recovery.
+  assert.equal(loadCv().status, "empty");
+
+  // And saving after recovery writes normally.
+  assert.deepEqual(saveCv(sampleCv()), { ok: true });
+  assert.equal(loadCv().status, "loaded");
 });

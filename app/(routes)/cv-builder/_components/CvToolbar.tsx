@@ -27,7 +27,13 @@ import { CV_TEMPLATES, getCvTemplate } from "@/config/cv/templates";
 import { CV_PAPER_SIZES, type CvPaperSize } from "@/lib/cv/pages";
 import { cn } from "@/lib/utils";
 
-export type CvSaveState = "idle" | "saving" | "saved" | "error" | "too-large";
+export type CvSaveState =
+  | "idle"
+  | "saving"
+  | "saved"
+  | "error"
+  | "too-large"
+  | "storage-failed";
 
 type Props = {
   /** `string`, not the template id union — the renderer falls back on unknown ids. */
@@ -352,11 +358,12 @@ function SaveIndicator({
   savingPaused: boolean;
 }) {
   // `error` means the CV does not pass the same gate `loadCv` applies, so it is
-  // not written. Storage failures (quota / private mode) still cannot be
-  // observed — `saveCv` swallows them — so the indicator does not claim one.
-  // `too-large` is separate from `error` on purpose: it has no field to fix,
-  // and the old shared copy sent users hunting for a date that was never the
-  // problem.
+  // not written. `storage-failed` is different: the CV is fine and the browser
+  // refused to store it, which is not a field the user can fix and not
+  // something the app can retry its way out of — the backup is the escape
+  // hatch, so the copy points at it. `too-large` is separate from `error` on
+  // purpose: it has no field to fix, and the old shared copy sent users hunting
+  // for a date that was never the problem.
   const view: { icon: ReactNode; text: string; className: string } = !hydrated
     ? {
         icon: <Loader2 className="animate-spin" />,
@@ -369,35 +376,41 @@ function SaveIndicator({
           text: "Saving paused — a CV from a newer version is stored here. Clear it to save again.",
           className: "text-amber-600 dark:text-amber-400",
         }
-      : state === "too-large"
+      : state === "storage-failed"
         ? {
             icon: <AlertTriangle />,
-            text: "Too large to save — this CV exceeds the browser storage limit. Shorten some bullets or remove an entry. Your edits stay in this tab.",
+            text: "Not saved — this browser refused to store the CV (storage full or blocked). Download a backup from the toolbar. Your edits stay in this tab.",
             className: "text-amber-600 dark:text-amber-400",
           }
-        : state === "error"
+        : state === "too-large"
           ? {
               icon: <AlertTriangle />,
-              text: "Not saved yet — a field is incomplete or malformed. Your edits stay in this tab.",
+              text: "Too large to save — this CV exceeds the browser storage limit. Shorten some bullets or remove an entry. Your edits stay in this tab.",
               className: "text-amber-600 dark:text-amber-400",
             }
-          : state === "saving"
+          : state === "error"
             ? {
-                icon: <Loader2 className="animate-spin" />,
-                text: "Saving…",
-                className: "text-muted-foreground",
+                icon: <AlertTriangle />,
+                text: "Not saved yet — a field is incomplete or malformed. Your edits stay in this tab.",
+                className: "text-amber-600 dark:text-amber-400",
               }
-            : state === "saved"
+            : state === "saving"
               ? {
-                  icon: <Check />,
-                  text: "Saved in this browser",
+                  icon: <Loader2 className="animate-spin" />,
+                  text: "Saving…",
                   className: "text-muted-foreground",
                 }
-              : {
-                  icon: <Save />,
-                  text: "Autosave on — changes save half a second after you stop typing.",
-                  className: "text-muted-foreground",
-                };
+              : state === "saved"
+                ? {
+                    icon: <Check />,
+                    text: "Saved in this browser",
+                    className: "text-muted-foreground",
+                  }
+                : {
+                    icon: <Save />,
+                    text: "Autosave on — changes save half a second after you stop typing.",
+                    className: "text-muted-foreground",
+                  };
 
   return (
     <p
