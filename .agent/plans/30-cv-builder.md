@@ -471,3 +471,54 @@ skeleton → builder transition.
    the CV reappears, the legacy key is gone, the scoped key is rewritten.
 5. Clear as A → both `lynxdev:cv:v1:<A id>` and `lynxdev:cv:recovered:v1:<A id>` are gone;
    `lynxdev:cv:paper:v1` and B's keys remain.
+
+## 15. Post-review fix T3 — keystroke cost (implemented 2026-12-11, uncommitted)
+
+Source: `docs/production-review-cv-builder.md`, findings **P-1** (every keystroke re-rendered
+every section/row: 25 ms at 3 jobs, 122 ms at 24 entries, 466 ms at the schema maximum),
+**P-2** (the hidden print copy re-rendered per keystroke) and **P-3** (`CvPreview` rebuilt
+its `ResizeObserver` and re-subscribed `fonts.ready` per keystroke).
+
+**The hazard that shaped the design.** Every row handler closed over `data`
+(`onChange(updateExperience(data, index, …))`). Memoizing a row under that pattern is a
+silent data-loss bug: an untouched row keeps the old root in its closures, so editing
+section B after typing in section A applies B's patch to a stale document and discards
+A's edit. A `memo` comparator that ignores function props would hide the same bug. So the
+editor moved to a **stable `dispatch(updater)`** in `CvBuilder` (`useCallback([])` reading
+`dataRef.current`, the same reasoning as a functional `setState` updater); every handler is
+`dispatch((current) => updateX(current, …))`. `handleChange` remains for absolute writes
+(import, load example, clear).
+
+**Component boundaries.** `CvEditor` takes `{ data, dispatch }` and passes **slices**:
+`contact`+`summary`, `skills`, `experience`, `projects`, `education`, `extras`. Sections and
+their rows (`SkillGroupRow`, `ExperienceRow`, `ProjectRow`, `EducationRow`,
+`ExtraGroupRow`) are `memo` with default shallow compare, resting on the identity guarantee
+`lib/cv/edit.ts` already provides and `tests/cv-edit.test.ts` pins ("unchanged branches keep
+identity"). No custom comparator, no `data` closure left in the tree (69 updater call
+sites, zero value-passing).
+
+**Cost split.** The editor reads live `data` (deferring the input would make typing lag).
+`CvPreview` and the review panel (with `findings`/`summary`) read
+`useDeferredValue(data)`. `PrintPortal` stays on live `data`: it costs 1–15 ms, and a
+deferred value could print a stale CV if the user hits Ctrl+P immediately after typing —
+correctness wins. `onPageEstimate` is now a stable `useCallback`.
+
+**`CvPreview`.** `measure` is a `useCallback` over template/paper/callback (not `data`); the
+`ResizeObserver` and the `fonts.ready` subscription are mounted once per template/paper
+choice; re-measurement is a `useLayoutEffect` keyed on `data`, so the page-count tip lands
+in the same paint as the text without rebuilding an observer graph.
+
+**Files:** `CvBuilder.tsx`, `CvEditor.tsx`, `CvPreview.tsx`, the six section files, and
+`tests/cv-editor-ids.test.ts` (only the props: `onChange` → `dispatch`; assertions untouched).
+
+**Measured:** `npx tsc --noEmit` exit 0; `npm test` **1045 pass / 154 suites / 0 fail**;
+Prettier clean; `npm run build` clean with `/cv-builder` still `○`. DOM shape unchanged:
+`EXAMPLE_CV` renders 1,148 elements and 107 ids / 107 unique; the empty CV 86 elements and
+23 ids — the membership gate in `tests/cv-editor-ids.test.ts` still passes.
+
+**Not provable here.** `react-dom/server` ignores `memo` and this repo has no DOM renderer,
+so **no perf number is claimed**. The change is structural (untouched slices/rows now
+receive `===`-equal props) and its acceptance is a Chrome trace: 8-job CV, 4× CPU throttle,
+type continuously in one Company field — no long task > 50 ms, React DevTools "highlight
+updates" lights only the edited row, and the stale-clobber regression check (type "ABC" in
+job 1, immediately "XYZ" in job 2, job 1 still reads "ABC") passes.
