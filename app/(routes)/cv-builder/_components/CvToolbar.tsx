@@ -63,6 +63,21 @@ type Props = {
    */
   savingPaused: boolean;
   /**
+   * Writes are paused because another tab changed this CV (production review
+   * finding R-3). Deliberately separate from `savingPaused`: here the screen
+   * holds a readable CV, so Download stays available — a backup is exactly what
+   * someone with two diverged copies might want. Import is not, because a file
+   * loaded now could not be saved until the page reloads.
+   */
+  writesBlocked: boolean;
+  /**
+   * Envelope `updatedAt` of the CV on screen, or `null` when the stored copy
+   * had no usable tag. Only used to say *when* the last save happened: without
+   * it, "Saved in this browser" looks identical after three days of staleness
+   * (production review finding R-1).
+   */
+  savedAt: string | null;
+  /**
    * `hasCvContent(data)`, passed down so this component stays presentational.
    * Decides whether "Load example" asks first.
    */
@@ -95,6 +110,8 @@ export default function CvToolbar({
   saveState,
   hydrated,
   savingPaused,
+  writesBlocked,
+  savedAt,
   hasContent,
 }: Props) {
   const activeTemplate = getCvTemplate(templateId);
@@ -127,6 +144,8 @@ export default function CvToolbar({
           state={saveState}
           hydrated={hydrated}
           savingPaused={savingPaused}
+          writesBlocked={writesBlocked}
+          savedAt={savedAt}
         />
       </div>
 
@@ -206,7 +225,9 @@ export default function CvToolbar({
           title={
             savingPaused
               ? "Unavailable while a CV from a newer version is stored here"
-              : "Downloads a backup of this CV as a JSON file. It is the only backup — the CV itself is saved in this browser alone."
+              : writesBlocked
+                ? "Downloads the CV on this screen. Another tab changed the saved copy — reload to see that version."
+                : "Downloads a backup of this CV as a JSON file. It is the only backup — the CV itself is saved in this browser alone."
           }
         >
           <Download className="size-4" />
@@ -217,7 +238,10 @@ export default function CvToolbar({
           variant="outline"
           size="sm"
           onClick={() => fileInputRef.current?.click()}
-          disabled={!hydrated || savingPaused}
+          // Import is blocked in both pause states: a file applied now could not
+          // be written, so the confirmation would be a promise autosave cannot
+          // keep. The reason is in the visible notice above the editor.
+          disabled={!hydrated || savingPaused || writesBlocked}
           // The paused reason lives in the visible notice above the editor, not
           // in this `title`: browsers do not dispatch hover events to a disabled
           // control, so a tooltip here is text nobody can read.
@@ -352,10 +376,14 @@ function SaveIndicator({
   state,
   hydrated,
   savingPaused,
+  writesBlocked,
+  savedAt,
 }: {
   state: CvSaveState;
   hydrated: boolean;
   savingPaused: boolean;
+  writesBlocked: boolean;
+  savedAt: string | null;
 }) {
   // `error` means the CV does not pass the same gate `loadCv` applies, so it is
   // not written. `storage-failed` is different: the CV is fine and the browser
@@ -364,6 +392,13 @@ function SaveIndicator({
   // hatch, so the copy points at it. `too-large` is separate from `error` on
   // purpose: it has no field to fix, and the old shared copy sent users hunting
   // for a date that was never the problem.
+  //
+  // Branch order matters where states can coexist. `savingPaused` (a newer
+  // envelope in storage) wins: in that state the screen holds no readable CV at
+  // all, so "changed in another tab" would describe a document this tab cannot
+  // even see. `writesBlocked` then wins over the per-write states, because no
+  // write attempt is meaningful while the guard is up.
+  const savedLabel = savedAt ? formatSavedAt(savedAt) : null;
   const view: { icon: ReactNode; text: string; className: string } = !hydrated
     ? {
         icon: <Loader2 className="animate-spin" />,
@@ -376,41 +411,60 @@ function SaveIndicator({
           text: "Saving paused — a CV from a newer version is stored here. Clear it to save again.",
           className: "text-amber-600 dark:text-amber-400",
         }
-      : state === "storage-failed"
+      : writesBlocked
         ? {
             icon: <AlertTriangle />,
-            text: "Not saved — this browser refused to store the CV (storage full or blocked). Download a backup from the toolbar. Your edits stay in this tab.",
+            text: "This CV was changed in another tab. Saving is paused here so that version is not overwritten — reload to continue.",
             className: "text-amber-600 dark:text-amber-400",
           }
-        : state === "too-large"
+        : state === "storage-failed"
           ? {
               icon: <AlertTriangle />,
-              text: "Too large to save — this CV exceeds the browser storage limit. Shorten some bullets or remove an entry. Your edits stay in this tab.",
+              text: "Not saved — this browser refused to store the CV (storage full or blocked). Download a backup from the toolbar. Your edits stay in this tab.",
               className: "text-amber-600 dark:text-amber-400",
             }
-          : state === "error"
+          : state === "too-large"
             ? {
                 icon: <AlertTriangle />,
-                text: "Not saved yet — a field is incomplete or malformed. Your edits stay in this tab.",
+                text: "Too large to save — this CV exceeds the browser storage limit. Shorten some bullets or remove an entry. Your edits stay in this tab.",
                 className: "text-amber-600 dark:text-amber-400",
               }
-            : state === "saving"
+            : state === "error"
               ? {
-                  icon: <Loader2 className="animate-spin" />,
-                  text: "Saving…",
-                  className: "text-muted-foreground",
+                  icon: <AlertTriangle />,
+                  text: "Not saved yet — a field is incomplete or malformed. Your edits stay in this tab.",
+                  className: "text-amber-600 dark:text-amber-400",
                 }
-              : state === "saved"
+              : state === "saving"
                 ? {
-                    icon: <Check />,
-                    text: "Saved in this browser",
+                    icon: <Loader2 className="animate-spin" />,
+                    text: "Saving…",
                     className: "text-muted-foreground",
                   }
-                : {
-                    icon: <Save />,
-                    text: "Autosave on — changes save half a second after you stop typing.",
-                    className: "text-muted-foreground",
-                  };
+                : state === "saved"
+                  ? {
+                      icon: <Check />,
+                      text: savedLabel
+                        ? `Saved in this browser · ${savedLabel}`
+                        : "Saved in this browser",
+                      className: "text-muted-foreground",
+                    }
+                  : savedLabel
+                    ? // `idle` after a load means the form matches what is stored,
+                      // so the load time is a truthful "saved" claim. Without
+                      // this, a CV restored from storage reads "Autosave on…"
+                      // and its age — the whole point of showing the time —
+                      // stays invisible until the first keystroke.
+                      {
+                        icon: <Check />,
+                        text: `Saved in this browser · ${savedLabel}`,
+                        className: "text-muted-foreground",
+                      }
+                    : {
+                        icon: <Save />,
+                        text: "Autosave on — changes save half a second after you stop typing.",
+                        className: "text-muted-foreground",
+                      };
 
   return (
     <p
@@ -424,4 +478,28 @@ function SaveIndicator({
       {view.text}
     </p>
   );
+}
+
+/**
+ * `11 Dec 2026, 14:03`. Built once at module scope, not per render.
+ *
+ * The locale is the browser's (`undefined`), which is right for a timestamp a
+ * person reads. It cannot cause a hydration mismatch: this label only renders
+ * when `hydrated` is true, i.e. after the storage effect has run on the client,
+ * so the server HTML never contains it. (The server-side instance of the
+ * formatter is simply never asked for a string.)
+ */
+const SAVED_AT_FORMATTER = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+/** `null` for a value `Date` cannot read, so the caller can fall back. */
+function formatSavedAt(iso: string): string | null {
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return null;
+  return SAVED_AT_FORMATTER.format(ms);
 }

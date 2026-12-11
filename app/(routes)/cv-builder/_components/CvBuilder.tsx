@@ -13,10 +13,12 @@ import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EXAMPLE_CV } from "@/config/cv/example";
 import { DEFAULT_TEMPLATE_ID } from "@/config/cv/templates";
 import type { CvData } from "@/config/cv/types";
+import { shouldSuggestBackup } from "@/lib/cv/backup";
 import { hasCvContent, inspectCvSavability } from "@/lib/cv/edit";
 import { DEFAULT_PAPER_SIZE, type CvPaperSize } from "@/lib/cv/pages";
 import { reviewCv, summarizeFindings } from "@/lib/cv/review";
@@ -26,11 +28,15 @@ import {
   clearCv,
   exportCvJson,
   importCvJson,
+  isCvStorageEvent,
   loadCv,
+  loadCvExportMarker,
   loadPaperSize,
+  markCvExported,
   saveCv,
   savePaperSize,
 } from "@/lib/cv/storage";
+import BackupNudge from "./BackupNudge";
 import CvEditor from "./CvEditor";
 import CvPreview from "./CvPreview";
 import CvReviewPanel from "./CvReviewPanel";
@@ -88,6 +94,28 @@ const AUTOSAVE_DELAY_MS = 500;
  *   but nothing is written and a visible notice explains why — otherwise the
  *   first keystroke would overwrite the newer CV.
  *
+ * Other tabs (production review finding R-3)
+ * - `localStorage` is shared by every tab on the origin, and the `storage` event
+ *   fires only in the *other* tabs, so this tab learns when one of them wrote
+ *   the same CV. There is no merge and no silent adoption: the user is looking
+ *   at this document, and swapping it under them is the same surprise as losing
+ *   it. Writes stop here instead ("paused"), so the next autosave cannot
+ *   overwrite the other tab's version, and the only way forward is a reload,
+ *   which re-reads storage and starts from the value both tabs agree on.
+ *
+ * Backup nudge and "saved at" (production review finding R-1)
+ * - The CV exists in this browser and nowhere else, and browsers clear storage
+ *   without asking. The next visit then looks exactly like a first visit, so the
+ *   warning has to come before the loss: a dismissible prompt offers a JSON
+ *   download once the saved CV is more than a day old and the last export is
+ *   older than the last edit (`lib/cv/backup.ts`).
+ * - `navigator.storage.persist()` is requested once per page load, best-effort
+ *   and unannounced: ITP eviction is not preventable, only less likely, so
+ *   telling the user their CV is now safe would be a promise the browser never
+ *   made.
+ * - The indicator shows *when* the last save happened, so a stale copy is
+ *   visible instead of reading as "saved" forever.
+ *
  * Review
  * - Findings are derived (`useMemo`), never stored as editable state. The page
  *   estimate comes up from `CvPreview` (measured DOM height); until it arrives
@@ -142,6 +170,24 @@ export default function CvBuilder() {
   // here. Autosave must stay paused so it is not overwritten.
   const [storageConflict, setStorageConflict] = useState(false);
   /**
+   * Another tab wrote this user's CV (R-3). Writes pause here until a reload,
+   * because the next autosave would otherwise silently overwrite that version.
+   * Separate from `storageConflict`: the document on this screen is readable, so
+   * Download stays available.
+   */
+  const [writesBlocked, setWritesBlocked] = useState(false);
+  /** Envelope `updatedAt` of the saved copy, shown as "Saved · <time>". */
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  /** Last time the user downloaded a backup, from the export marker (R-1). */
+  const [exportedAt, setExportedAt] = useState<string | null>(null);
+  /**
+   * `Date.now()` sampled in the load effect, never during render: the server and
+   * the client read the clock at different moments, and a value derived from it
+   * in the render path is the classic hydration mismatch. `null` means "not
+   * measured yet", which the nudge treats as "do not show".
+   */
+  const [nowMs, setNowMs] = useState<number | null>(null);
+  /**
    * A parsed import waiting for confirmation. The file has already been read
    * and validated, but nothing has been applied: cancelling must leave the
    * current CV byte-identical, so the toolbar only ever receives the name.
@@ -157,6 +203,10 @@ export default function CvBuilder() {
   const mountedRef = useRef(true);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const conflictRef = useRef(false);
+  /** Mirrors `writesBlocked` for `persist`/`flush`, which are stable callbacks. */
+  const writesBlockedRef = useRef(false);
+  /** `navigator.storage.persist()` is asked once per page load, not per effect. */
+  const persistRequestedRef = useRef(false);
   /**
    * The signed-in user id, mirrored into a ref so `persist` can stay a stable
    * callback (`[]` deps is what keeps the debounce and the flush closure from
@@ -192,12 +242,30 @@ export default function CvBuilder() {
     }
     dirtyRef.current = false;
     conflictRef.current = false;
+    writesBlockedRef.current = false;
     hydratedRef.current = false;
     setHydrated(false);
     setLoadedUserId(null);
     setStorageConflict(false);
+    setWritesBlocked(false);
     setSaveState("idle");
     setEstimatedPages(null);
+    setSavedAt(null);
+    setExportedAt(null);
+    setNowMs(null);
+
+    // R-1: ask the browser to treat this origin's storage as persistent. ITP
+    // eviction is not preventable by script, only made less likely, so this is
+    // fire-and-forget: no UI claim about the result, no toast, and nothing on
+    // the render path waits for it. A rejected promise (Safari denies it in some
+    // modes) is the same as no answer, which is why it is swallowed.
+    if (!persistRequestedRef.current) {
+      persistRequestedRef.current = true;
+      const storageManager = navigator.storage;
+      if (storageManager && typeof storageManager.persist === "function") {
+        void storageManager.persist().catch(() => {});
+      }
+    }
 
     // `loadCv` never throws; a corrupt value comes back as `recovered` with an
     // empty CV, so the user gets a fresh start and one toast rather than a
@@ -207,6 +275,16 @@ export default function CvBuilder() {
     dataRef.current = result.data;
     hydratedRef.current = true;
     setData(result.data);
+    // The saved-at time travels with the load rather than being read from the
+    // envelope here: `loadCv` already normalised a bad tag to `null`, and a
+    // second reader would be a second definition of "usable timestamp".
+    setSavedAt(result.updatedAt);
+    // Whether this CV was ever downloaded. Read here, not in `handleExport`,
+    // because the answer only changes on load/user switch/export.
+    setExportedAt(loadCvExportMarker(userId));
+    // Sampled once, in an effect (never during render), so the nudge's clock
+    // cannot disagree between the server and the client.
+    setNowMs(Date.now());
     // Paper size is a preference, not part of the CV, so it lives under its own
     // key and is restored here rather than in `useState`: the server and the
     // first client render must both use the default, or the markup disagrees.
@@ -234,6 +312,33 @@ export default function CvBuilder() {
     }
   }, [isUserLoaded, userId]);
 
+  // Cross-tab guard (R-3). The `storage` event fires in every *other* tab of the
+  // same origin — which is exactly the information this tab was missing — and
+  // never for this tab's own writes, so an ordinary autosave cannot pause
+  // itself. `isCvStorageEvent` matches only this user's CV key (and
+  // `localStorage.clear()`, reported as `key === null`); the paper preference,
+  // the export marker and another account's CV are not this document changing.
+  useEffect(() => {
+    if (!userId) return;
+
+    const onStorage = (event: StorageEvent) => {
+      if (!isCvStorageEvent(event.key, userId)) return;
+
+      // Drop a pending write before pausing. The debounce was armed before the
+      // other tab's value arrived and would otherwise fire 500 ms later over
+      // it — the exact overwrite this guard exists to prevent.
+      if (timerRef.current !== null) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+      writesBlockedRef.current = true;
+      setWritesBlocked(true);
+    };
+
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [userId]);
+
   /**
    * Single write path. Returns *why* it did not write, because "invalid",
    * "too large" and "storage refused it" need different words on screen — and
@@ -248,6 +353,10 @@ export default function CvBuilder() {
     // While another build's CV is stored, any write would destroy it. This is
     // the last line of defence; the autosave and flush paths also skip.
     if (conflictRef.current) return "paused";
+    // Another tab wrote this CV (R-3). Writing now would make the *other* tab's
+    // version the one that silently disappears, so this tab stops instead. The
+    // user resolves it with a reload.
+    if (writesBlockedRef.current) return "paused";
     const savability = inspectCvSavability(next);
     if (!savability.ok) return savability.reason;
     const result = saveCv(owner, next);
@@ -265,8 +374,17 @@ export default function CvBuilder() {
     // Writes are paused during a version conflict; flushing would only flip the
     // indicator to a misleading "fix the dates" error.
     if (conflictRef.current) return;
+    // Same for the cross-tab guard: the pending write was already dropped when
+    // the other tab's event arrived, and a flush here would recreate it.
+    if (writesBlockedRef.current) return;
 
     const written = persist(dataRef.current);
+    // The timestamp is taken after a confirmed write, and only then: a failed
+    // write must not make the CV look freshly saved. On unmount this is skipped
+    // (see `mountedRef`).
+    if (written === "ok" && mountedRef.current) {
+      setSavedAt(new Date().toISOString());
+    }
     // On unmount this is skipped (see `mountedRef`), but on a hidden
     // `visibilitychange` the tab comes back — leaving "Saving…" on screen
     // forever would be the visible result of flushing the timer away.
@@ -286,11 +404,16 @@ export default function CvBuilder() {
     if (!hydrated || !dirtyRef.current) return;
     // Saving is paused while another build's CV occupies storage.
     if (conflictRef.current) return;
+    // ...and while another tab owns the newer copy (R-3).
+    if (writesBlockedRef.current) return;
 
     setSaveState("saving");
     timerRef.current = setTimeout(() => {
       timerRef.current = null;
       const outcome = persist(data);
+      // Only a confirmed write stamps the time; `persist` reports the browser's
+      // answer, so "Saved · 14:03" cannot cover a refused write.
+      if (outcome === "ok") setSavedAt(new Date().toISOString());
       setSaveState(saveStateFor(outcome));
       // This is the path where a toast can actually be seen, so it is the one
       // that warns. `flush` runs on pagehide/unmount, where a toast is pointless
@@ -392,11 +515,20 @@ export default function CvBuilder() {
     // only this user's CV and quarantine — never the paper preference or
     // another account's keys.
     conflictRef.current = false;
+    // The cross-tab guard is lifted too: this Clear removed the other tab's
+    // copy from storage, so there is nothing left to protect, and leaving the
+    // guard up would strand the user's fresh CV until a reload that would
+    // drop it. Mirrors the version-conflict lift above.
+    writesBlockedRef.current = false;
     const owner = userIdRef.current;
     if (owner) clearCv(owner);
     setData(empty);
     setStorageConflict(false);
+    setWritesBlocked(false);
     setSaveState("idle");
+    // The saved copy is gone, so there is no save time to show. The export
+    // marker stays: it records a download that happened, not this document.
+    setSavedAt(null);
   }, []);
 
   const handlePaperSizeChange = useCallback((next: CvPaperSize) => {
@@ -438,6 +570,17 @@ export default function CvBuilder() {
       // invisible to the user and keeps a few KB alive briefly.
       setTimeout(() => URL.revokeObjectURL(url), 1_000);
     }
+
+    // R-1: remember that this CV was downloaded, so the backup nudge stays quiet
+    // until the next edit. The marker records the *click*: a browser reports
+    // nothing about whether a download completed, and `link.click()` is
+    // fire-and-forget, so this is the only signal available. It is advisory — if
+    // the download was blocked, the nudge stays hidden and the CV is still on
+    // screen to export again.
+    const exportedAt = new Date().toISOString();
+    const owner = userIdRef.current;
+    if (owner) markCvExported(owner, exportedAt);
+    setExportedAt(exportedAt);
   }, [data]);
 
   /** Read and validate a picked file. Applies nothing until confirmed. */
@@ -558,6 +701,30 @@ export default function CvBuilder() {
   // leak this scoping is about. Only treat the data as ready when it belongs to
   // the current id.
   const ready = hydrated && userId !== null && loadedUserId === userId;
+  const hasContent = ready && hasCvContent(data);
+
+  /**
+   * The backup nudge (R-1). `nowMs` is state sampled in the load effect, so
+   * nothing here reads the clock during render. The rule itself is pure and
+   * tested in `tests/cv-backup.test.ts`.
+   *
+   * The two pause states suppress it on purpose: the prompt's only action is
+   * Download, and with a version conflict the screen holds no readable CV while
+   * with a cross-tab conflict the saved copy belongs to the other tab — asking
+   * someone to back up a document that is not the one they will keep is worse
+   * than staying quiet.
+   */
+  const suggestBackup =
+    ready &&
+    !storageConflict &&
+    !writesBlocked &&
+    nowMs !== null &&
+    shouldSuggestBackup({
+      hasContent,
+      updatedAt: savedAt,
+      exportedAt,
+      nowMs,
+    });
 
   return (
     <div className="space-y-4 sm:space-y-6">
@@ -577,12 +744,22 @@ export default function CvBuilder() {
         saveState={saveState}
         hydrated={ready}
         savingPaused={storageConflict}
-        hasContent={ready && hasCvContent(data)}
+        writesBlocked={writesBlocked}
+        savedAt={savedAt}
+        hasContent={hasContent}
       />
 
       {ready ? (
         <>
           {storageConflict ? <StorageConflictNotice /> : null}
+          {/*
+           * Suppressed while a version conflict is showing: that notice already
+           * says saving is paused and Download is unavailable, and this one says
+           * Download still works. Two notices contradicting each other is worse
+           * than the one the user can act on.
+           */}
+          {writesBlocked && !storageConflict ? <OtherTabNotice /> : null}
+          {suggestBackup ? <BackupNudge onDownload={handleExport} /> : null}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,430px)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
             <div className="min-w-0 space-y-4">
               <CvReviewPanel
@@ -645,6 +822,45 @@ function StorageConflictNotice() {
           build, so there is nothing it could put in the file. Copying it out
           requires a build that can read it.
         </p>
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+/**
+ * Shown when a `storage` event says another tab wrote this CV (R-3).
+ *
+ * Saving is paused here so the tab the user is *not* looking at does not get
+ * overwritten. Reload is the only way forward, and deliberately not automatic:
+ * this screen is the version the user can see, so replacing it without a click
+ * would be the same surprise as losing it. Import is disabled because a file
+ * applied now could not be saved until the reload; Download is not, because the
+ * CV on this screen is readable and a copy of it is exactly what someone with
+ * two diverged documents may need.
+ */
+function OtherTabNotice() {
+  return (
+    <Alert className="border-amber-500/40 bg-amber-500/10">
+      <AlertTriangle className="text-amber-600 dark:text-amber-400" />
+      <AlertTitle>This CV changed in another tab</AlertTitle>
+      <AlertDescription>
+        <p>
+          This CV was changed in another tab. Saving is paused here so that
+          version is not overwritten — reload to continue.
+        </p>
+        <p className="mt-2">
+          Download still works if you need a copy of this screen. Import is
+          disabled until you reload.
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="mt-3"
+          onClick={() => window.location.reload()}
+        >
+          Reload
+        </Button>
       </AlertDescription>
     </Alert>
   );

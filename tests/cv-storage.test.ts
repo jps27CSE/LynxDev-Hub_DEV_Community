@@ -41,12 +41,16 @@ import {
   CV_STORAGE_PREFIX,
   buildCvFileName,
   clearCv,
+  cvExportedKey,
   cvRecoveredKey,
   cvStorageKey,
   exportCvJson,
   importCvJson,
+  isCvStorageEvent,
   loadCv,
+  loadCvExportMarker,
   loadPaperSize,
+  markCvExported,
   saveCv,
   savePaperSize,
   type CvSaveResult,
@@ -1043,4 +1047,178 @@ test("clearCv removes the user's CV and quarantine but leaves other users and pa
   assert.notEqual(storage.getItem(cvStorageKey(USER_B)), null);
   assert.equal(storage.getItem(cvRecoveredKey(USER_B)), "quarantined-b");
   assert.equal(storage.getItem(CV_PAPER_KEY), "letter");
+});
+
+// ---------------------------------------------------------------------------
+// Load result timestamp (R-1: "when was this saved")
+// ---------------------------------------------------------------------------
+
+test("loadCv reports the envelope's updatedAt for a readable CV", () => {
+  const updatedAt = "2026-12-09T10:20:30.000Z";
+  saveCv(USER_A, sampleCv());
+  g.localStorage?.setItem(
+    cvStorageKey(USER_A),
+    serializeCv(sampleCv(), updatedAt),
+  );
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "loaded");
+  assert.equal(result.updatedAt, updatedAt);
+});
+
+test("loadCv reports updatedAt null when the stored tag is not a timestamp", () => {
+  // `parseCvPayload` normalises a malformed tag instead of rejecting the CV — a
+  // missing edit time is not a reason to delete a CV — so the caller must see
+  // `null`, not a string it might render.
+  g.localStorage?.setItem(
+    cvStorageKey(USER_A),
+    JSON.stringify({
+      version: CV_STORAGE_VERSION,
+      updatedAt: "not a date",
+      data: sampleCv(),
+    }),
+  );
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "loaded");
+  assert.equal(result.updatedAt, null);
+});
+
+test("loadCv reports updatedAt null for every unreadable status", () => {
+  // Nothing stored.
+  assert.equal(loadCv(USER_A).updatedAt, null);
+
+  // Corrupt — quarantined and cleared.
+  g.localStorage?.setItem(cvStorageKey(USER_A), "{broken");
+  assert.equal(loadCv(USER_A).updatedAt, null);
+
+  // Newer envelope — kept but unreadable, so its timestamp must not be shown
+  // as if this build had loaded the document.
+  g.localStorage?.setItem(
+    cvStorageKey(USER_A),
+    JSON.stringify({
+      version: CV_STORAGE_VERSION + 1,
+      updatedAt: "2026-12-09T10:20:30.000Z",
+      data: sampleCv(),
+    }),
+  );
+  assert.equal(loadCv(USER_A).updatedAt, null);
+});
+
+test("a migrated legacy bare object reports updatedAt null", () => {
+  g.localStorage?.setItem(cvStorageKey(USER_A), JSON.stringify(sampleCv()));
+
+  const result = loadCv(USER_A);
+
+  assert.equal(result.status, "migrated");
+  // A bare object has no tag; an unknown edit time must not be invented.
+  assert.equal(result.updatedAt, null);
+});
+
+// ---------------------------------------------------------------------------
+// Export marker (R-1: has this CV been backed up?)
+// ---------------------------------------------------------------------------
+
+test("cvExportedKey is per user and distinct from the CV and quarantine keys", () => {
+  assert.notEqual(cvExportedKey(USER_A), cvExportedKey(USER_B));
+  assert.notEqual(cvExportedKey(USER_A), cvStorageKey(USER_A));
+  assert.notEqual(cvExportedKey(USER_A), cvRecoveredKey(USER_A));
+  assert.equal(cvExportedKey(USER_A), `lynxdev:cv:exported:v1:${USER_A}`);
+});
+
+test("markCvExported round-trips through its own key and leaves the CV alone", () => {
+  const storage = installStorage();
+  const cv = sampleCv();
+  saveCv(USER_A, cv);
+  const cvRaw = storage.getItem(cvStorageKey(USER_A));
+
+  const exportedAt = "2026-12-11T09:00:00.000Z";
+  markCvExported(USER_A, exportedAt);
+
+  assert.equal(loadCvExportMarker(USER_A), exportedAt);
+  assert.equal(storage.getItem(cvExportedKey(USER_A)), exportedAt);
+  // The marker is not a CV: it must not land in, or alter, the CV slot. This is
+  // the same failure `writeAt`'s explicit key exists to prevent.
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), cvRaw);
+});
+
+test("the export marker is scoped per user", () => {
+  markCvExported(USER_A, "2026-12-11T09:00:00.000Z");
+  assert.equal(loadCvExportMarker(USER_A), "2026-12-11T09:00:00.000Z");
+  assert.equal(loadCvExportMarker(USER_B), null);
+});
+
+test("loadCv does not read, create or disturb the export marker", () => {
+  const storage = installStorage();
+  markCvExported(USER_A, "2026-12-11T09:00:00.000Z");
+  const markerRaw = storage.getItem(cvExportedKey(USER_A));
+  saveCv(USER_A, sampleCv());
+
+  assert.equal(loadCv(USER_A).status, "loaded");
+
+  // Loading a CV is not a backup: the marker must survive untouched.
+  assert.equal(storage.getItem(cvExportedKey(USER_A)), markerRaw);
+});
+
+test("loadCvExportMarker returns null for a missing or unparseable marker", () => {
+  assert.equal(loadCvExportMarker(USER_A), null);
+
+  const storage = installStorage();
+  storage.setItem(cvExportedKey(USER_A), "yesterday-ish");
+  assert.equal(loadCvExportMarker(USER_A), null);
+  // A read must not rewrite what it could not understand.
+  assert.equal(storage.getItem(cvExportedKey(USER_A)), "yesterday-ish");
+});
+
+test("markCvExported never throws without a storage host or when the write is refused", () => {
+  removeStorage();
+  assert.doesNotThrow(() => markCvExported(USER_A, "2026-12-11T09:00:00.000Z"));
+  assert.equal(loadCvExportMarker(USER_A), null);
+
+  const blocked = new MemoryStorage();
+  blocked.setItem = () => {
+    throw new DOMException("Quota exceeded", "QuotaExceededError");
+  };
+  installStorage(blocked);
+  // A refused marker write is advisory-loss only; it must not reach the caller.
+  assert.doesNotThrow(() => markCvExported(USER_A, "2026-12-11T09:00:00.000Z"));
+});
+
+test("clearCv leaves the export marker in place", () => {
+  const storage = installStorage();
+  saveCv(USER_A, sampleCv());
+  const exportedAt = "2026-12-11T09:00:00.000Z";
+  markCvExported(USER_A, exportedAt);
+
+  clearCv(USER_A);
+
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), null);
+  // The marker records that a copy was taken, carries no PII, and dropping it
+  // would make the next CV start out looking overdue for a backup.
+  assert.equal(loadCvExportMarker(USER_A), exportedAt);
+});
+
+// ---------------------------------------------------------------------------
+// Cross-tab event matching (R-3)
+// ---------------------------------------------------------------------------
+
+test("isCvStorageEvent matches this user's CV key", () => {
+  assert.equal(isCvStorageEvent(cvStorageKey(USER_A), USER_A), true);
+});
+
+test("isCvStorageEvent treats localStorage.clear() (key null) as this CV changing", () => {
+  // `clear()` reports `key: null`; the CV is gone, so the other tab must stop
+  // writing exactly as it would after an ordinary write.
+  assert.equal(isCvStorageEvent(null, USER_A), true);
+});
+
+test("isCvStorageEvent ignores other keys and other accounts", () => {
+  assert.equal(isCvStorageEvent(cvStorageKey(USER_B), USER_A), false);
+  // A printing preference and the backup marker are not this document changing.
+  assert.equal(isCvStorageEvent(CV_PAPER_KEY, USER_A), false);
+  assert.equal(isCvStorageEvent(cvExportedKey(USER_A), USER_A), false);
+  assert.equal(isCvStorageEvent(cvRecoveredKey(USER_A), USER_A), false);
+  assert.equal(isCvStorageEvent("some:other:key", USER_A), false);
 });

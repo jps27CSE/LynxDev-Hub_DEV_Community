@@ -51,6 +51,9 @@
  *   and an export made on Letter must not impose a page size on its reader.
  *   It is deliberately *not* per user — it is a device printing preference, not
  *   PII.
+ * - A tiny per-user marker records when the user last downloaded a backup
+ *   (production review finding R-1). It is not a CV, never affects `loadCv`,
+ *   and `clearCv` deliberately leaves it behind (see `clearCv`).
  * - `exportCvJson` and `buildCvFileName` never touch storage.
  * - No PII is logged.
  */
@@ -100,6 +103,16 @@ export function cvRecoveredKey(userId: string): string {
   return `lynxdev:cv:recovered:v1:${userId}`;
 }
 
+/**
+ * When this user last downloaded a backup of their CV, per user like everything
+ * else here. It is a timestamp, not a CV: it carries no PII, it must never make
+ * a CV unreadable, and it exists only so the "no recent backup" nudge knows
+ * whether the user already has a copy on disk (see `lib/cv/backup.ts`).
+ */
+export function cvExportedKey(userId: string): string {
+  return `lynxdev:cv:exported:v1:${userId}`;
+}
+
 export type CvSaveResult =
   | { ok: true }
   | { ok: false; reason: "unavailable" | "write-failed" };
@@ -114,6 +127,14 @@ export type CvLoadStatus =
 export type CvLoadResult = {
   data: CvData;
   status: CvLoadStatus;
+  /**
+   * The envelope's `updatedAt` for a readable CV, `null` when there is nothing
+   * readable (`empty`, `recovered`, `unsupported`) or the stored tag is not a
+   * timestamp. `parseCvPayload` already normalises a bad tag to `null`, so this
+   * is only ever a value the rest of the app may show or measure — never a
+   * string that has to be re-validated at the call site.
+   */
+  updatedAt: string | null;
 };
 
 export type CvImportResult =
@@ -197,7 +218,9 @@ function removeRaw(storage: StorageLike, key: string): void {
  */
 export function loadCv(userId: string): CvLoadResult {
   const storage = getStorage();
-  if (!storage) return { data: createEmptyCv(), status: "empty" };
+  if (!storage) {
+    return { data: createEmptyCv(), status: "empty", updatedAt: null };
+  }
 
   const scopedKey = cvStorageKey(userId);
   let raw = readRaw(storage, scopedKey);
@@ -230,7 +253,9 @@ export function loadCv(userId: string): CvLoadResult {
     }
   }
 
-  if (raw === null) return { data: createEmptyCv(), status: "empty" };
+  if (raw === null) {
+    return { data: createEmptyCv(), status: "empty", updatedAt: null };
+  }
 
   const result = parseCvPayload(raw);
 
@@ -238,14 +263,14 @@ export function loadCv(userId: string): CvLoadResult {
     if (result.reason === "empty") {
       // `null` was handled above, so this is `""` or whitespace. There is
       // nothing to recover and nothing worth clearing — report empty, keep it.
-      return { data: createEmptyCv(), status: "empty" };
+      return { data: createEmptyCv(), status: "empty", updatedAt: null };
     }
 
     if (result.reason === "unsupported-version") {
       // Valid data from an envelope version this build cannot read. Deleting it
       // would turn a rollback into data loss, so the key stays; the caller must
       // pause writes until the user clears it deliberately.
-      return { data: createEmptyCv(), status: "unsupported" };
+      return { data: createEmptyCv(), status: "unsupported", updatedAt: null };
     }
 
     // The stored value is unusable. Quarantine the original before clearing it
@@ -268,7 +293,7 @@ export function loadCv(userId: string): CvLoadResult {
     // than recovering (and toasting) on every visit. The clear is best-effort;
     // the returned status still signals recovery.
     removeRaw(storage, scopedKey);
-    return { data: createEmptyCv(), status: "recovered" };
+    return { data: createEmptyCv(), status: "recovered", updatedAt: null };
   }
 
   if (result.migrated) {
@@ -284,10 +309,17 @@ export function loadCv(userId: string): CvLoadResult {
     if (migrated.length <= MAX_PAYLOAD_CHARS) {
       writeAt(storage, scopedKey, migrated);
     }
-    return { data: result.data, status: "migrated" };
+    // A legacy bare object has no tag of its own, so `parseCvPayload` reports
+    // `null` here — an unknown edit time, which the nudge treats as "do not
+    // nag". The next save stamps a real one.
+    return {
+      data: result.data,
+      status: "migrated",
+      updatedAt: result.updatedAt,
+    };
   }
 
-  return { data: result.data, status: "loaded" };
+  return { data: result.data, status: "loaded", updatedAt: result.updatedAt };
 }
 
 /**
@@ -314,12 +346,67 @@ export function saveCv(userId: string, data: CvData): CvSaveResult {
  * keep PII after the user asked to delete their CV. The paper preference and
  * every other user's keys are deliberately untouched — deleting one CV must
  * not reach across the browser.
+ *
+ * The export marker is also left untouched, on purpose. It records "the CV that
+ * was here got backed up", not the CV itself, and it carries no PII. Dropping it
+ * would make the backup nudge reappear for a CV the user just deleted — there is
+ * no content to back up (`hasContent` is false), but the marker's absence would
+ * still look like the oldest possible backup gap on the next CV they start.
  */
 export function clearCv(userId: string): void {
   const storage = getStorage();
   if (!storage) return;
   removeRaw(storage, cvStorageKey(userId));
   removeRaw(storage, cvRecoveredKey(userId));
+}
+
+// ---------------------------------------------------------------------------
+// Backup marker and cross-tab events
+// ---------------------------------------------------------------------------
+
+/**
+ * The last time this user downloaded a backup, or `null` when the marker is
+ * missing or unreadable.
+ *
+ * Only a parseable timestamp is returned: this value is compared with
+ * `Date.parse` by `shouldSuggestBackup`, and handing back a hand-edited string
+ * as if it were an ISO date would make the caller's contract a lie. A bad
+ * marker reads as "unknown", which silences the nudge rather than firing it
+ * forever.
+ */
+export function loadCvExportMarker(userId: string): string | null {
+  const storage = getStorage();
+  if (!storage) return null;
+  const raw = readRaw(storage, cvExportedKey(userId));
+  if (raw === null) return null;
+  return Number.isFinite(Date.parse(raw)) ? raw : null;
+}
+
+/**
+ * Record that the user has a copy of their CV on disk. Never throws.
+ *
+ * A failed write is silent: the nudge is advisory, not a promise, and a browser
+ * that refuses this key is the same browser that refuses the CV write (which the
+ * save indicator already reports). There is nothing useful to say about losing
+ * a reminder.
+ */
+export function markCvExported(userId: string, exportedAt: string): void {
+  const storage = getStorage();
+  if (!storage) return;
+  writeAt(storage, cvExportedKey(userId), exportedAt);
+}
+
+/**
+ * Whether a `storage` event's key means *this user's CV document changed in
+ * another tab* (production review finding R-3).
+ *
+ * `key === null` is `localStorage.clear()`: the CV is gone, so the other tab
+ * must stop writing just as it would for a write. Everything else — the paper
+ * preference, the export marker, another account's CV — is not this document
+ * changing, and pausing writes for it would be a false alarm.
+ */
+export function isCvStorageEvent(key: string | null, userId: string): boolean {
+  return key === null || key === cvStorageKey(userId);
 }
 
 /**
