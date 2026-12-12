@@ -50,7 +50,8 @@
  *   envelope: a printing preference must not be able to make a CV unreadable,
  *   and an export made on Letter must not impose a page size on its reader.
  *   It is deliberately *not* per user — it is a device printing preference, not
- *   PII.
+ *   PII. The template choice (`CV_TEMPLATE_KEY`) follows the same rule: a
+ *   reading/layout preference, not document content.
  * - A tiny per-user marker records when the user last downloaded a backup
  *   (production review finding R-1). It is not a CV, never affects `loadCv`,
  *   and `clearCv` deliberately leaves it behind (see `clearCv`).
@@ -65,6 +66,11 @@ import {
   serializeCv,
 } from "./serialize";
 import { DEFAULT_PAPER_SIZE, isCvPaperSize, type CvPaperSize } from "./pages";
+import {
+  DEFAULT_TEMPLATE_ID,
+  getCvTemplate,
+  type CvTemplateId,
+} from "../../config/cv/templates";
 import type { CvData } from "../../config/cv/types";
 
 /**
@@ -90,6 +96,14 @@ export function cvStorageKey(userId: string): string {
  * clearing a CV should not silently reset the print layout.
  */
 export const CV_PAPER_KEY = "lynxdev:cv:paper:v1";
+
+/**
+ * Template choice, also outside the CV envelope and also not per user. It is a
+ * reading/layout preference like paper size: part of the envelope it would need
+ * a version bump, and an export would carry one device's layout to its reader.
+ * Untouched by `clearCv` for the same reason as the paper key.
+ */
+export const CV_TEMPLATE_KEY = "lynxdev:cv:template:v1";
 
 /**
  * One-slot quarantine, per user, of the last payload `loadCv` could not read.
@@ -300,11 +314,16 @@ export function loadCv(userId: string): CvLoadResult {
     // Persist the migrated envelope so migration is one-way. A write failure is
     // silent; the migrated data is still returned for this session.
     //
-    // The length check is not paranoia: a bare legacy payload may sit within
-    // the cap, while the envelope adds ~55 characters around it. Writing that
-    // over-cap value would make the *next* load classify it `too-large`, take
-    // the `recovered` branch and delete the CV it had just accepted. Skipping
-    // the write costs one repeated migration; performing it can cost the CV.
+    // With `MAX_PAYLOAD_CHARS` at 1 MB and the schema maximum at ~786 KB
+    // (measured, every section at its limit), this window is unreachable for
+    // schema-valid data: the envelope cannot push a valid bare payload over the
+    // cap. The check is kept as defence in depth for a future `CV_LIMITS` or cap
+    // change — the invariant that keeps it honest is pinned by the schema-max
+    // round-trip test in `tests/cv-storage.test.ts`. If it ever does fire, the
+    // reasoning is unchanged: writing the over-cap envelope would make the next
+    // load classify it `too-large`, take `recovered`, and delete the CV it had
+    // just accepted. Skipping the write costs one repeated migration; writing
+    // it can cost the CV.
     const migrated = serializeCv(result.data);
     if (migrated.length <= MAX_PAYLOAD_CHARS) {
       writeAt(storage, scopedKey, migrated);
@@ -343,9 +362,9 @@ export function saveCv(userId: string, data: CvData): CvSaveResult {
  * Remove this user's saved CV and their recovery quarantine. Never throws.
  *
  * Both keys go: the quarantine exists for parser incidents, not as a place to
- * keep PII after the user asked to delete their CV. The paper preference and
- * every other user's keys are deliberately untouched — deleting one CV must
- * not reach across the browser.
+ * keep PII after the user asked to delete their CV. The paper preference, the
+ * template choice and every other user's keys are deliberately untouched —
+ * deleting one CV must not reach across the browser.
  *
  * The export marker is also left untouched, on purpose. It records "the CV that
  * was here got backed up", not the CV itself, and it carries no PII. Dropping it
@@ -490,4 +509,36 @@ export function savePaperSize(paperSize: CvPaperSize): void {
   const storage = getStorage();
   if (!storage) return;
   writeAt(storage, CV_PAPER_KEY, paperSize);
+}
+
+// ---------------------------------------------------------------------------
+// Template preference
+// ---------------------------------------------------------------------------
+
+/**
+ * The template to render with. Never throws; an absent, unreadable or unknown
+ * value falls back to the default rather than being stored back — writing
+ * during a read would create the key on every visit. Unknown ids are normalised
+ * through the registry here, so a removed/renamed preset cannot reach the
+ * picker as an option that renders nothing.
+ */
+export function loadTemplateId(): CvTemplateId {
+  const storage = getStorage();
+  if (!storage) return DEFAULT_TEMPLATE_ID;
+  try {
+    const raw = storage.getItem(CV_TEMPLATE_KEY);
+    return raw === null ? DEFAULT_TEMPLATE_ID : getCvTemplate(raw).id;
+  } catch {
+    return DEFAULT_TEMPLATE_ID;
+  }
+}
+
+/** Persist the template choice. Never throws (quota / private mode). */
+export function saveTemplateId(templateId: string): void {
+  const storage = getStorage();
+  if (!storage) return;
+  // Normalise before writing: the picker only offers registry ids today, but a
+  // future call site must not be able to persist a value the next load has to
+  // correct anyway.
+  writeAt(storage, CV_TEMPLATE_KEY, getCvTemplate(templateId).id);
 }

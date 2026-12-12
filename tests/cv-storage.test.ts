@@ -32,13 +32,16 @@ import {
   MAX_PAYLOAD_CHARS,
   createEmptyCv,
   createPayload,
+  parseCvPayload,
   serializeCv,
 } from "../lib/cv/serialize";
 import { EXAMPLE_CV } from "../config/cv/example";
+import { DEFAULT_TEMPLATE_ID } from "../config/cv/templates";
 import { DEFAULT_PAPER_SIZE } from "../lib/cv/pages";
 import {
   CV_PAPER_KEY,
   CV_STORAGE_PREFIX,
+  CV_TEMPLATE_KEY,
   buildCvFileName,
   clearCv,
   cvExportedKey,
@@ -50,9 +53,11 @@ import {
   loadCv,
   loadCvExportMarker,
   loadPaperSize,
+  loadTemplateId,
   markCvExported,
   saveCv,
   savePaperSize,
+  saveTemplateId,
   type CvSaveResult,
 } from "../lib/cv/storage";
 
@@ -652,8 +657,53 @@ test("paper size no-ops without a storage host (SSR) and when storage throws", (
 });
 
 // ---------------------------------------------------------------------------
-// 2026-12-10 fix round: draft dates, oversized-migration guard, version guard
+// Template preference (outside the CV envelope)
 // ---------------------------------------------------------------------------
+
+test("template defaults when nothing is stored", () => {
+  assert.equal(loadTemplateId(), DEFAULT_TEMPLATE_ID);
+});
+
+test("template round-trips through its own key, never the CV or paper key", () => {
+  saveTemplateId("modern");
+  assert.equal(loadTemplateId(), "modern");
+  assert.equal(g.localStorage?.getItem(CV_TEMPLATE_KEY), "modern");
+  assert.equal(storedRaw(), null);
+  assert.equal(g.localStorage?.getItem(CV_PAPER_KEY), null);
+});
+
+test("an unrecognised stored template falls back without rewriting the key", () => {
+  const storage = installStorage();
+  storage.setItem(CV_TEMPLATE_KEY, "newsletter");
+  assert.equal(loadTemplateId(), DEFAULT_TEMPLATE_ID);
+  // Same rule as paper size: a read must not destroy a value a newer build
+  // may understand.
+  assert.equal(storage.getItem(CV_TEMPLATE_KEY), "newsletter");
+});
+
+test("saveTemplateId normalises an unknown id to the default", () => {
+  const storage = installStorage();
+  saveTemplateId("newsletter");
+  assert.equal(storage.getItem(CV_TEMPLATE_KEY), DEFAULT_TEMPLATE_ID);
+  assert.equal(loadTemplateId(), DEFAULT_TEMPLATE_ID);
+});
+
+test("template no-ops without a storage host (SSR) and when storage throws", () => {
+  removeStorage();
+  assert.equal(loadTemplateId(), DEFAULT_TEMPLATE_ID);
+  assert.doesNotThrow(() => saveTemplateId("modern"));
+
+  const blocked = new MemoryStorage();
+  blocked.getItem = () => {
+    throw new Error("blocked");
+  };
+  blocked.setItem = () => {
+    throw new Error("blocked");
+  };
+  installStorage(blocked);
+  assert.equal(loadTemplateId(), DEFAULT_TEMPLATE_ID);
+  assert.doesNotThrow(() => saveTemplateId("modern"));
+});
 
 test("loadCv reads a stored CV whose experience.start is blank (draft, not corrupt)", () => {
   // A user added an experience row and left the start month empty — a real
@@ -696,89 +746,6 @@ test("loadCv keeps a non-numeric-version envelope as unsupported (does not delet
   assert.equal(result.status, "unsupported");
   assert.deepEqual(result.data, createEmptyCv());
   assert.equal(storage.getItem(cvStorageKey(USER_A)), raw);
-});
-
-test("loadCv migrates a legacy CV but does not write back when the envelope would exceed the cap", () => {
-  // A bare payload can fit under the cap while its versioned envelope (which
-  // adds ~60 chars) does not. Writing that envelope would make the next load
-  // see a too-large value and delete the key. The migrated data is still
-  // returned for this session; the key stays as the original bare payload.
-  const base = sampleCv();
-  // Fill with schema-valid content (within CV_LIMITS) to get near the cap.
-  base.projects = Array.from({ length: 30 }, (_, i) => ({
-    name: `Project number ${i}`,
-    link: "",
-    tech: ["TypeScript", "React", "Node"],
-    start: "2024-01",
-    end: null,
-    current: i === 0,
-    bullets: Array.from(
-      { length: 20 },
-      (_, j) => `Bullet ${i}-${j} ${"z".repeat(460)}`,
-    ),
-  }));
-  // Shrink until bare fits under cap.
-  const last = () => base.projects[base.projects.length - 1];
-  const lastBullet = () => last().bullets[last().bullets.length - 1];
-  while (JSON.stringify(base).length > MAX_PAYLOAD_CHARS) {
-    const lb = lastBullet();
-    if (lb.length > 20) {
-      last().bullets[last().bullets.length - 1] = lb.slice(0, -20);
-    } else if (last().bullets.length > 1) {
-      last().bullets.pop();
-    } else if (base.projects.length > 1) {
-      base.projects.pop();
-    } else {
-      throw new Error("could not shrink below cap");
-    }
-  }
-  // Now grow one char at a time until we land in the window:
-  // bare <= cap AND enveloped > cap.
-  for (let i = 0; i < 5000; i++) {
-    const bareNow = JSON.stringify(base);
-    const envNow = serializeCv(base);
-    if (
-      bareNow.length <= MAX_PAYLOAD_CHARS &&
-      envNow.length > MAX_PAYLOAD_CHARS
-    )
-      break;
-    if (envNow.length <= MAX_PAYLOAD_CHARS) {
-      // grow: extend last bullet (cap at 500 per schema)
-      const lb = lastBullet();
-      if (lb.length < 500) {
-        last().bullets[last().bullets.length - 1] = lb + "q";
-      } else if (last().bullets.length < 20) {
-        last().bullets.push("q".repeat(50));
-      } else {
-        // can't grow within schema limits; move target by shrinking then regrowing
-        break;
-      }
-    } else {
-      // both over - shrink
-      const lb = lastBullet();
-      if (lb.length > 1)
-        last().bullets[last().bullets.length - 1] = lb.slice(0, -1);
-      else break;
-    }
-  }
-
-  const bare = JSON.stringify(base);
-  const enveloped = serializeCv(base);
-  assert.ok(
-    bare.length <= MAX_PAYLOAD_CHARS && enveloped.length > MAX_PAYLOAD_CHARS,
-    `fixture did not land in the window (bare=${bare.length}, env=${enveloped.length}, cap=${MAX_PAYLOAD_CHARS})`,
-  );
-
-  const storage = installStorage();
-  storage.setItem(cvStorageKey(USER_A), bare);
-
-  const result = loadCv(USER_A);
-
-  // The data is usable this session...
-  assert.equal(result.status, "migrated");
-  // ...but the over-cap envelope was NOT written back, so the original bare
-  // value (which this build can still read and migrate) remains.
-  assert.equal(storage.getItem(cvStorageKey(USER_A)), bare);
 });
 
 // ---------------------------------------------------------------------------
@@ -1216,9 +1183,118 @@ test("isCvStorageEvent treats localStorage.clear() (key null) as this CV changin
 
 test("isCvStorageEvent ignores other keys and other accounts", () => {
   assert.equal(isCvStorageEvent(cvStorageKey(USER_B), USER_A), false);
-  // A printing preference and the backup marker are not this document changing.
+  // Preferences and the backup marker are not this document changing.
   assert.equal(isCvStorageEvent(CV_PAPER_KEY, USER_A), false);
+  assert.equal(isCvStorageEvent(CV_TEMPLATE_KEY, USER_A), false);
   assert.equal(isCvStorageEvent(cvExportedKey(USER_A), USER_A), false);
   assert.equal(isCvStorageEvent(cvRecoveredKey(USER_A), USER_A), false);
   assert.equal(isCvStorageEvent("some:other:key", USER_A), false);
+});
+
+test("clearCv leaves the template preference in place", () => {
+  const storage = installStorage();
+  saveCv(USER_A, sampleCv());
+  saveTemplateId("modern");
+
+  clearCv(USER_A);
+
+  assert.equal(storage.getItem(cvStorageKey(USER_A)), null);
+  // A layout preference is not PII; clearing the CV must not reset it, exactly
+  // like the paper key.
+  assert.equal(loadTemplateId(), "modern");
+});
+
+// ---------------------------------------------------------------------------
+// P-4: the payload cap must cover the largest CV the schema allows
+// ---------------------------------------------------------------------------
+
+/**
+ * A CV at every `CV_LIMITS` bound: 30 experience + 30 projects × 20 × 500-char
+ * bullets, plus the max skills/education/extras. Measured envelope: 804,409
+ * chars / 785.6 KB — the fixture is the argument for the 1 MB cap.
+ */
+function schemaMaxCv(): CvData {
+  const fill = (length: number) => "x".repeat(length);
+  return {
+    contact: {
+      fullName: fill(CV_LIMITS.fullName),
+      headline: fill(CV_LIMITS.headline),
+      email: fill(CV_LIMITS.email),
+      phone: fill(CV_LIMITS.line),
+      location: fill(CV_LIMITS.line),
+      website: fill(CV_LIMITS.url),
+      linkedin: fill(CV_LIMITS.url),
+      github: fill(CV_LIMITS.url),
+    },
+    summary: fill(CV_LIMITS.summary),
+    skills: Array.from({ length: CV_LIMITS.maxSkillGroups }, () => ({
+      group: fill(CV_LIMITS.groupLabel),
+      items: Array.from({ length: CV_LIMITS.maxSkillsPerGroup }, () =>
+        fill(CV_LIMITS.skillItem),
+      ),
+    })),
+    experience: Array.from({ length: CV_LIMITS.maxEntries }, () => ({
+      company: fill(CV_LIMITS.line),
+      role: fill(CV_LIMITS.line),
+      location: fill(CV_LIMITS.line),
+      start: "2020-01",
+      end: null,
+      current: false,
+      bullets: Array.from({ length: CV_LIMITS.maxBullets }, () =>
+        fill(CV_LIMITS.bullet),
+      ),
+    })),
+    projects: Array.from({ length: CV_LIMITS.maxEntries }, () => ({
+      name: fill(CV_LIMITS.line),
+      link: fill(CV_LIMITS.url),
+      tech: Array.from({ length: CV_LIMITS.maxSkillsPerGroup }, () =>
+        fill(CV_LIMITS.skillItem),
+      ),
+      start: null,
+      end: null,
+      current: false,
+      bullets: Array.from({ length: CV_LIMITS.maxBullets }, () =>
+        fill(CV_LIMITS.bullet),
+      ),
+    })),
+    education: Array.from({ length: CV_LIMITS.maxEntries }, () => ({
+      institution: fill(CV_LIMITS.line),
+      degree: fill(CV_LIMITS.line),
+      location: fill(CV_LIMITS.line),
+      start: "2020-01",
+      end: "2021-01",
+      details: fill(CV_LIMITS.details),
+    })),
+    extras: Array.from({ length: CV_LIMITS.maxExtraGroups }, () => ({
+      label: fill(CV_LIMITS.groupLabel),
+      items: Array.from({ length: CV_LIMITS.maxExtraItems }, () =>
+        fill(CV_LIMITS.line),
+      ),
+    })),
+  };
+}
+
+test("a schema-maximum CV fits the payload cap and survives save → load", () => {
+  const cv = schemaMaxCv();
+  const raw = serializeCv(cv);
+
+  // The fixture must be larger than the old 256 KB cap, or it would not have
+  // caught P-4 in the first place. This pins the fixture's size, not the cap.
+  assert.ok(
+    raw.length > 256 * 1024,
+    `fixture is only ${raw.length} chars; it no longer exercises the old cap`,
+  );
+  assert.ok(
+    raw.length <= MAX_PAYLOAD_CHARS,
+    `schema-max CV is ${raw.length} chars, over the ${MAX_PAYLOAD_CHARS} cap`,
+  );
+
+  const parsed = parseCvPayload(raw);
+  assert.equal(parsed.ok, true);
+
+  assert.deepEqual(saveCv(USER_A, cv), { ok: true });
+
+  const loaded = loadCv(USER_A);
+  assert.equal(loaded.status, "loaded");
+  assert.deepEqual(loaded.data, cv);
 });

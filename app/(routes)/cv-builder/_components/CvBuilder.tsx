@@ -32,9 +32,11 @@ import {
   loadCv,
   loadCvExportMarker,
   loadPaperSize,
+  loadTemplateId,
   markCvExported,
   saveCv,
   savePaperSize,
+  saveTemplateId,
 } from "@/lib/cv/storage";
 import BackupNudge from "./BackupNudge";
 import CvEditor from "./CvEditor";
@@ -285,10 +287,12 @@ export default function CvBuilder() {
     // Sampled once, in an effect (never during render), so the nudge's clock
     // cannot disagree between the server and the client.
     setNowMs(Date.now());
-    // Paper size is a preference, not part of the CV, so it lives under its own
-    // key and is restored here rather than in `useState`: the server and the
-    // first client render must both use the default, or the markup disagrees.
+    // Paper size and template choice are preferences, not part of the CV, so
+    // they live under their own keys and are restored here rather than in
+    // `useState`: the server and the first client render must both use the
+    // defaults, or the markup disagrees (hydration).
     setPaperSize(loadPaperSize());
+    setTemplateId(loadTemplateId());
     setHydrated(true);
     setLoadedUserId(userId);
 
@@ -538,6 +542,13 @@ export default function CvBuilder() {
     setPaperSize(next);
   }, []);
 
+  const handleTemplateChange = useCallback((next: string) => {
+    // Same rule as paper size: a preference written immediately, not as part of
+    // the debounced document, so a reload keeps the layout the user picked.
+    saveTemplateId(next);
+    setTemplateId(next);
+  }, []);
+
   /**
    * Download the current CV as JSON. The only backup the app offers — the CV
    * itself exists in this browser's localStorage and nowhere else.
@@ -730,7 +741,7 @@ export default function CvBuilder() {
     <div className="space-y-4 sm:space-y-6">
       <CvToolbar
         templateId={templateId}
-        onTemplateChange={setTemplateId}
+        onTemplateChange={handleTemplateChange}
         paperSize={paperSize}
         onPaperSizeChange={handlePaperSizeChange}
         onPrint={handlePrint}

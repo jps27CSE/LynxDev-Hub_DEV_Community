@@ -49,11 +49,22 @@ import { isValidMonth } from "./dates";
 export const CV_STORAGE_VERSION = 1;
 
 /**
- * Hard cap on the raw payload size, checked before `JSON.parse`. 256 KB is far
- * above any real CV (a dense one- or two-page CV is a few KB as JSON) but small
- * enough that a pasted/dragged multi-megabyte file is refused cheaply.
+ * Hard cap on the raw payload size, checked before `JSON.parse`. A dense
+ * one- or two-page CV is a few KB as JSON, but `CV_LIMITS` permits a CV whose
+ * serialized form measures ~655 KB (30 + 30 entries × 20 × 500-char bullets,
+ * production review P-4). The cap must therefore sit above the schema, or the
+ * UI lets a user type into a hole it then refuses to save.
+ *
+ * 1 MB covers the schema maximum with headroom and stays comfortably inside a
+ * ~5 MB origin quota even with the quarantine copy. The cap is not a CPU
+ * guard: measured parse cost is ~0.34 ms at 183 KB, so ~1.2 ms at 650 KB
+ * (linear), and the check runs before `trim()`/`JSON.parse` regardless. It is
+ * a "refuse absurd input" guard for pasted/dragged multi-megabyte files.
+ *
+ * Pinned by the schema-maximum round-trip test in `tests/cv-storage.test.ts`,
+ * so lowering it below what `CV_LIMITS` allows fails loudly.
  */
-export const MAX_PAYLOAD_CHARS = 256 * 1024;
+export const MAX_PAYLOAD_CHARS = 1024 * 1024;
 
 export type CvPayload = {
   version: number;

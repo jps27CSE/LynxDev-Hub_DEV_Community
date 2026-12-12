@@ -21,7 +21,7 @@ import { describe, it } from "node:test";
 
 import { CV_LIMITS, type CvData } from "../config/cv/types";
 import { EXAMPLE_CV } from "../config/cv/example";
-import { createEmptyCv } from "../lib/cv/serialize";
+import { MAX_PAYLOAD_CHARS, createEmptyCv } from "../lib/cv/serialize";
 import {
   addBullet,
   addEducation,
@@ -731,10 +731,11 @@ describe("cv edit — write gate", () => {
   });
 
   it("reports 'too-large' with a size, not a date to go and fix", () => {
-    // The schema's own maximum (30 entries x 20 bullets x 500 chars) serialises
-    // to ~310 KB, past the 256 KB cap. The old boolean gate rendered that as
-    // "fix the highlighted dates", and `reviewCv` emits no such finding — the
-    // reported state told the user to repair something that did not exist.
+    // With the cap above the ~786 KB schema maximum, `too-large` is no longer
+    // reachable from editor data — that is the point of raising it (P-4). The
+    // branch still guards stored/hand-edited payloads beyond the schema, and
+    // the size check runs before field validation, which is what keeps that
+    // path cheap. 30 × 20 × 2,500 chars ≈ 1.5 MB.
     const huge: CvData = {
       ...createEmptyCv(),
       experience: Array.from({ length: CV_LIMITS.maxEntries }, () => ({
@@ -745,7 +746,7 @@ describe("cv edit — write gate", () => {
         end: null,
         current: true,
         bullets: Array.from({ length: CV_LIMITS.maxBullets }, () =>
-          "y".repeat(CV_LIMITS.bullet),
+          "y".repeat(2_500),
         ),
       })),
     };
@@ -756,7 +757,9 @@ describe("cv edit — write gate", () => {
     if (!result.ok) {
       assert.equal(result.reason, "too-large");
       assert.match(result.message, /\d+ KB/);
-      assert.match(result.message, /at most 256 KB/);
+      assert.ok(
+        result.message.includes(`at most ${MAX_PAYLOAD_CHARS / 1024} KB`),
+      );
     }
   });
 });
