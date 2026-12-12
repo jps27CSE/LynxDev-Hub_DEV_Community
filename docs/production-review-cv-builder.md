@@ -128,8 +128,12 @@ Those all exist as branches with user-facing toasts, and none of them is recorde
 
 Cheapest fix: `track()` from `@vercel/analytics` (already a dependency) with **no PII** — event name + reason enum only, sampled (e.g. first occurrence per session). Verify the Hobby event quota before relying on it, and keep payloads to `{ reason }`.
 
+**Resolved in T6 — and this recommendation was wrong.** The gate it asked to verify fails: Vercel custom events are **Pro/Enterprise only** (the pricing table lists *Custom Events: “-”* on Hobby; 50,000 included events there are page views). `track()` on Hobby is inert, so shipping it would have produced a diagnostic nobody would ever read — the "gate named but never wired" failure this repo already records twice. Replaced with a first-party carrier: `POST /api/cv/telemetry` (Clerk-authenticated, per-instance 20/min, `lib/memory-rate-limit`) writing one `log.warn("cv.failure", { event, reason })` through `lib/logger`, whose existing `LOG_DRAIN_URL` path is the durability story. The payload is a closed set of event/reason pairs (`lib/cv/telemetry.ts`), deduplicated per page load **in memory** — deliberately, because the subsystem under report is often the one that is broken. No user id, no file name, no field value. Cost: one function invocation per distinct failure per page load, zero DB statements.
+
 **M-2 (Medium) — no error boundary for this route.**
 A render exception (unexpected shape from a migrated payload, a future bug) unmounts the builder into the app error boundary and the in-memory CV is gone. Add a route-level `error.tsx` that says the CV is still in this browser and offers a reload, plus an error report via M-1.
+
+**Resolved in T6.** `app/(routes)/cv-builder/error.tsx` states that the saved CV is still in this browser (true: it is in `localStorage`, untouched by a render crash), offers **Reload** as the primary action and `reset()` as a secondary, and reports `cv.render/crash` once. The app-level `PageError` copy ("We couldn't load this page") was the wrong claim for a client-only tool, which is why this does not reuse it. `error.message` is deliberately not rendered or reported: a thrown parser message can quote CV content.
 
 ---
 
@@ -221,7 +225,7 @@ Both are behind `AlertDialog` confirmation, and both are destructive. Export is 
 
 **Not recommended:** moving the CV to TiDB without an explicit consent + encryption design. It would add RU cost, a new attack surface, and break the plan's D2 ("no PII in TiDB") for a convenience the export/import path already covers.
 
-**Closed so far** — L-1 / R-2 (T1, `d4c01d6`), S-1 (T2, `52fe1ad`), P-1 / P-2 / P-3 (T3, `c58fdb7`), R-1 / R-3 (T4, `f595ee1`), P-4 and template persistence (T5, delivered uncommitted — plan §17). Still open: M-1, M-2 (next pass), P-5, S-2.
+**Closed so far** — L-1 / R-2 (T1, `d4c01d6`), S-1 (T2, `52fe1ad`), P-1 / P-2 / P-3 (T3, `c58fdb7`), R-1 / R-3 (T4, `f595ee1`), P-4 and template persistence (T5, delivered uncommitted — plan §17), M-1 / M-2 (T6, delivered uncommitted — plan §18). Still open: P-5, S-2, and L-2 (client error reporting beyond this route, which M-2 partly covers).
 
 ---
 

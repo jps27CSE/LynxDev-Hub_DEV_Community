@@ -602,3 +602,92 @@ removes the template key (clear test fails); `isCvStorageEvent` matches the temp
 **Not provable here:** restoring the template after a real reload, the picker's active
 state, and hydration ordering are browser behaviour; `node:test` stubs storage and this repo
 has no DOM renderer.
+
+## 18. Post-review fix T6 — failure telemetry, route error boundary (implemented 2026-12-12, uncommitted)
+
+Source: `docs/production-review-cv-builder.md` findings **M-1** (operationally
+invisible) and **M-2** (no route error boundary).
+
+**The review's recommended carrier does not exist on this plan.** M-1 proposed
+`track()` from `@vercel/analytics`. Checked against Vercel's pricing table on
+2026-12-12: **custom events are Pro/Enterprise only**; the Hobby column reads
+*Custom Events: “-”*, and the 50,000 included events are page views. `track()`
+on this deployment is inert, so shipping it would have added a call site that
+reports nothing — the same failure the repo already records for
+`check:system-design` (named, never written) and the unwired blog TOC gate.
+
+**Carrier: one authenticated log line.** `POST /api/cv/telemetry` —
+Clerk `auth()`, per-instance 20/min (`lib/memory-rate-limit`, not the TiDB
+counter: spending two statements to guard a log line about the database not
+being involved would cost more than the failures it reports), Zod-validated,
+`log.warn("cv.failure", { event, reason })`, 204. `lib/logger` already drains
+`error`/`warn` to `LOG_DRAIN_URL`, so the durability story is a config value
+that existed before this task, not a new vendor.
+
+**Payload is a closed set, and that is the whole security design.**
+`lib/cv/telemetry.ts` declares a discriminated union
+(`cv.load` → recovered|unsupported; `cv.save` → invalid|too-large|storage-failed;
+`cv.import` → `CvParseFailure`; `cv.render` → crash) plus
+`CV_FAILURE_REASONS`, the runtime mirror the route validates with
+`superRefine`. No free-form field: not a name, not a file name, not a field
+value, not the user id, not the error message. `error.message` in particular is
+never rendered or reported — a thrown parser message quotes the offending
+shape, and this component both renders and reports. The route records no user
+id: counts are the question ("how many people hit `recovered`"), and a Clerk id
+is an identifier the log does not need.
+
+**Two decisions worth their reasons.**
+1. *Dedupe is in memory, not `sessionStorage`.* The subsystem under report is
+   often the one that is broken — quota full, storage blocked, private mode —
+   so a diagnostic must not depend on it. `sessionStorage` would throw or
+   no-op in exactly the case this exists to capture. The cost stated plainly:
+   a full page reload is a new "session" here, so one user who reloads three
+   times counts three times.
+2. *`keepalive: true`.* One call site is `flush`, which runs on `pagehide`; an
+   ordinary fetch is cancelled by the unload it is reporting on. Same reason
+   `lib/logger`'s drain uses it.
+
+**Single write path, not per-toast.** `cv.save` is reported inside `persist`,
+not beside each toast, so autosave, `flush`, and any future caller are covered
+by one call. `cv.import` reasons come from `CvImportResult`, which gained
+`reason: CvParseFailure` — carried through from `parseCvPayload` rather than
+re-derived, so the parser and the log cannot disagree. `handleImportFile`
+reports the early `file.size` refusal separately, but as the same pair.
+
+**M-2.** `app/(routes)/cv-builder/error.tsx` — own copy (the app-level
+`PageError` says "We couldn't load this page", which is false for a
+client-only tool that never loaded anything from the server), **Reload** as the
+primary action (a deterministic crash re-throws through `reset()`), `reset()` as
+a secondary for a transient one, and one `cv.render/crash` report. It states
+that the saved CV is still in this browser because that is true: a render
+exception does not touch `localStorage`, and only autosave is ever at risk.
+
+**Files:** `lib/cv/telemetry.ts` (new), `app/api/cv/telemetry/route.ts` (new),
+`app/(routes)/cv-builder/error.tsx` (new), `lib/cv/storage.ts` (`CvImportResult`
+reason), `app/(routes)/cv-builder/_components/CvBuilder.tsx` (four call sites),
+`config/rate-limits.ts` (explicit entry), `tests/cv-telemetry.test.ts` (new, 11),
+`tests/cv-storage.test.ts` (4 import-reason assertions) — 8 files.
+
+**Verified:** `npx tsc --noEmit` exit 0; `npm test` **1089 pass / 154 suites /
+0 fail**; Prettier clean; `npm run build` clean, `/cv-builder` still `○`, new
+route `ƒ /api/cv/telemetry`. Mutations observed red and restored
+byte-identically: `Object.hasOwn` → `in` (prototype-key test); dedupe removed
+(2 tests); validator → `return true` (2 tests); `importCvJson` reason
+hardcoded (3 storage tests).
+
+**The table-drift gate was measured in both directions, and the first comment
+was wrong.** The initial comment claimed a missing reason fails `tsc`. It does
+not: `satisfies` rejects a reason the union forbids (adding `"bogus"` → TS2322)
+but does not require exhaustiveness, so deleting `"corrupt"` compiles. The
+manifest test catches that narrower case by feeding the parser one real input per
+reason; `tsc` catches the wider one. The comment now says exactly that. This is
+the same lesson as `DEEPENED_LESSONS` in the DSA module — a ratchet is only a
+gate if you have seen it fail.
+
+**Not provable here:** the route handler (auth, rate limit, log emission) has no
+test — this repo has no API-route integration harness, and saying "the handler
+looks right" is not coverage; the error boundary's render and its Reload button
+are DOM behaviour with no renderer; and every report after the first per page
+load is dropped by design, which a manual check must not read as "broken".
+Without `LOG_DRAIN_URL` configured, Hobby runtime logs are short-lived, so the
+drain is what makes this durable — it is a deployment decision, not a code one.
