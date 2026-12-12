@@ -51,14 +51,18 @@ There is **no API route** for this feature (`grep app/api cv` → nothing) and *
 | Heavy — 8 jobs × 8 bullets, 4 projects × 6 | 11.0 KB | 237 | 3,671 | **51.1 ms** | 2.1 ms | 0.17 ms |
 | Large — 12+12 entries × 10 bullets | 40.4 KB | 522 | 8,208 | **122.1 ms** | 4.3 ms | 0.52 ms |
 | Schema max — 30+30 entries × 20 bullets | 182.8 KB | 1,852 | 30,800 | **465.8 ms** | 15.6 ms | 2.30 ms |
-| Schema max with 500-char bullets | 654.6 KB | — | — | — | — | 7.73 ms (unsavable, see P-4) |
+| Schema max with 500-char bullets | 654.6 KB | — | — | — | — | 7.73 ms (experience + projects only — see P-4) |
+
+Both "schema max" rows fill only experience and projects. With **every** section at its
+`CV_LIMITS` bound (skills, education, extras, contact, summary too) the envelope measures
+**804,409 chars / 785.6 KB** — the number the 1 MB cap in T5 was chosen against.
 
 \* `renderToStaticMarkup`. See §0 caveat.
 
 Costs that are *not* a problem:
 
 - `serializeCv` — 0.02 ms (3.8 KB), 0.26 ms (183 KB). The 500 ms autosave writes are cheap.
-- `parseCvPayload` — 0.06 ms (3.8 KB), 0.34 ms (183 KB). Linear and bounded by the 256 KB cap.
+- `parseCvPayload` — 0.06 ms (3.8 KB), 0.34 ms (183 KB). Linear and bounded by the payload cap (1 MB since T5; ~1.5 ms at the 786 KB schema maximum).
 - `reviewCv` — 0.07 ms typical, 2.3 ms at the maximum element count. Fine.
 - Bundle — 61.0 KB gzip of CV-specific JS (4 chunks) on top of the app baseline; 336.4 KB gzip total for the route. Acceptable for a client-only tool; Zod is the largest single contributor and is deliberately client-side because the write gate *is* the parser.
 
@@ -83,7 +87,9 @@ Fix: render the print copy from a debounced snapshot (e.g. 300–500 ms, reusing
 **P-4 (Medium) — the schema allows a CV that cannot be saved.**
 `CV_LIMITS` permits 30 entries × 20 bullets × 500 chars; measured serialized size at those limits is **654.6 KB**, against `MAX_PAYLOAD_CHARS = 256 KB`. Fix round A made the UI honest about this ("Too large to save", export refused), but the product still lets a user type into a hole: the indicator says the CV is too large and there is nothing to fix except deleting work.
 
-Recommendation: **raise `MAX_PAYLOAD_CHARS` to 1 MB** rather than tighten `CV_LIMITS`. Measured parse cost at 183 KB is 0.34 ms, so 650 KB is roughly 1.2 ms (linear extrapolation) — the cap is not protecting CPU. Tightening limits would make existing stored CVs fail validation and be deleted as `recovered`, which is the data-loss class this module has already fixed twice. Add a test that a schema-maximum CV round-trips (serialize → parse → save → load), which would have caught the mismatch originally.
+Recommendation: **raise `MAX_PAYLOAD_CHARS` to 1 MB** rather than tighten `CV_LIMITS`. Measured parse cost at 183 KB is 0.34 ms, so ~1.5 ms at 786 KB (linear extrapolation) — the cap is not protecting CPU. Tightening limits would make existing stored CVs fail validation and be deleted as `recovered`, which is the data-loss class this module has already fixed twice. Add a test that a schema-maximum CV round-trips (serialize → parse → save → load), which would have caught the mismatch originally.
+
+**Resolved in T5.** Cap is now `1024 * 1024`. The measured maximum with *every* section at its limit is 804,409 chars (not 654.6 KB — that fixture filled only experience and projects), so 1 MB covers the schema with ~244 KB headroom and still fits a ~5 MB origin quota alongside the quarantine copy. `tests/cv-storage.test.ts` builds that schema-maximum CV, asserts it exceeds the *old* 256 KB cap (so the fixture cannot quietly stop exercising the bug), asserts it fits the new cap, and round-trips it through `saveCv` → `loadCv`. Lowering the cap below the schema now fails a test. Two consequences recorded in the plan: `too-large` is unreachable from editor data (the `cv-edit` test now uses a payload beyond the schema to keep the branch covered), and the legacy-migration write-back guard became unreachable for schema-valid data (kept as defence in depth; its old window test was deleted because the window cannot be constructed from a valid CV).
 
 **P-5 (Low) — `getStorage()` writes and removes a probe key on every save.**
 `saveCv` → `getStorage` → `setItem("__cv_storage_probe__")` + `removeItem` every 500 ms while typing. Two synchronous storage operations and a transient key per save. Memoize the storage handle after the first successful probe for the page lifetime. (Also see L-1: the probe is the mechanism that turns "quota full" into a silent no-op.)
@@ -214,6 +220,8 @@ Both are behind `AlertDialog` confirmation, and both are destructive. Export is 
 | 13 | Template choice persistence | Low | S | Paper persists, template does not — surprising on reload |
 
 **Not recommended:** moving the CV to TiDB without an explicit consent + encryption design. It would add RU cost, a new attack surface, and break the plan's D2 ("no PII in TiDB") for a convenience the export/import path already covers.
+
+**Closed so far** — L-1 / R-2 (T1, `d4c01d6`), S-1 (T2, `52fe1ad`), P-1 / P-2 / P-3 (T3, `c58fdb7`), R-1 / R-3 (T4, `f595ee1`), P-4 and template persistence (T5, delivered uncommitted — plan §17). Still open: M-1, M-2 (next pass), P-5, S-2.
 
 ---
 

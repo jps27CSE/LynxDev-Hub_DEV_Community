@@ -538,3 +538,67 @@ Source: `docs/production-review-cv-builder.md`, findings **R-1** (silent evictio
 **Verified:** `npx tsc --noEmit` exit 0; `npm test` 1072 pass / 0 fail / 154 suites; Prettier clean on all touched files; `npm run build` clean, `/cv-builder` still `○`. Mutation checks re-run by the lead: `isCvStorageEvent` → `return false` produced 2 failures; removing the 24 h gate in `shouldSuggestBackup` produced 3 failures; both files restored byte-identically (sha256 match).
 
 **Not provable here:** the `storage` listener, the Reload button, nudge rendering/dismissal, `navigator.storage.persist()`, and the indicator branch order are React/DOM behaviour with no renderer in this repo.
+
+## 17. Post-review fix T5 — payload cap above the schema, template persistence (implemented 2026-12-12, uncommitted)
+
+Source: `docs/production-review-cv-builder.md` findings **P-4** (the schema allows a CV that
+cannot be saved) and #13 (paper persists, template does not).
+
+**P-4 — cap raised 256 KB → 1 MB.** The review measured 654.6 KB from a fixture that filled
+only experience and projects. The honest maximum fills *every* section to its `CV_LIMITS`
+bound (contact, summary, 10 skill groups × 30 items, 30 + 30 entries × 20 × 500-char bullets,
+30 education, 10 extra groups × 20 items): **804,409 chars / 785.6 KB**, measured with a
+scratch `tsx` script rather than extrapolated. 1 MB covers that with ~244 KB headroom and
+still fits a typical ~5 MB origin quota next to the quarantine copy. The cap is a
+"refuse absurd paste/drag" guard, not a CPU guard — measured parse is 0.34 ms at 183 KB.
+
+**Why raise, not tighten `CV_LIMITS`.** Tightening would make already-stored CVs fail
+validation, take the `recovered` branch and be deleted — the exact data-loss class T1 and
+fix round A closed. Raising costs one constant and one test.
+
+**Three consequences, all recorded rather than left implicit.**
+1. `tests/cv-storage.test.ts` gains `schemaMaxCv()` and a save → load round-trip. It also
+   asserts the fixture is **larger than the old 256 KB cap**, so a future `CV_LIMITS` trim
+   cannot quietly stop it exercising the bug; lowering the cap below the schema fails
+   loudly.
+2. `too-large` is no longer reachable from editor data. The `cv-edit` test that pinned the
+   message was rebuilt on a CV *beyond* the schema (30 × 20 × 2,500-char bullets ≈ 1.5 MB),
+   so the branch and its size-before-validation ordering stay covered. The message now
+   derives the KB figure from `MAX_PAYLOAD_CHARS` instead of hardcoding 256.
+3. The legacy-migration write-back guard (`bare fits, envelope does not`) became unreachable
+   for schema-valid data, because the envelope cannot push a valid payload over the cap.
+   The guard stays as defence in depth for a future limits/cap change; its unit test was
+   **deleted** rather than rewritten to construct an invalid CV, and the storage comment
+   now says the window is unreachable and names the round-trip test that keeps the
+   invariant honest.
+
+**Template persistence.** `CV_TEMPLATE_KEY = "lynxdev:cv:template:v1"` mirrors the paper
+key exactly: outside the CV envelope (a layout preference is not document content, and an
+export must not impose one device's template on its reader), **not per user**, untouched by
+`clearCv`. `loadTemplateId()` normalises through the registry (`getCvTemplate(raw).id`) so a
+stored id for a removed preset cannot reach the picker as an option that renders nothing;
+an unreadable/absent value returns the default **without writing back** (a read must not
+create or destroy the key). `saveTemplateId()` normalises before writing, so a future call
+site cannot persist a value the next load has to correct. It is deliberately **not** part of
+`isCvStorageEvent`: another tab switching template is not this document changing, so it must
+not pause writes. `CvBuilder` restores both preferences in the existing mount effect — not in
+`useState` initialisers — because server and first client render must agree (hydration), and
+writes changes immediately via `handleTemplateChange` (a one-value preference, not the
+debounced document).
+
+**Files:** `lib/cv/serialize.ts` (constant + rationale), `lib/cv/storage.ts` (key, load/save,
+`clearCv` doc, migration-guard comment), `app/(routes)/cv-builder/_components/CvBuilder.tsx`
+(imports, restore, handler), `tests/cv-storage.test.ts` (+6 incl. the round-trip),
+`tests/cv-edit.test.ts` (rebuilt too-large fixture) — 5 files.
+
+**Verified:** `npx tsc --noEmit` exit 0; `npm test` **1078 pass / 154 suites / 0 fail**;
+Prettier clean on all touched files; `npm run build` clean with `/cv-builder` still `○`.
+Five mutations observed red and restored byte-identically (sha256): cap → 256 KB
+(schema-max round-trip fails); `loadTemplateId` stops normalising (unknown-id fallback
+fails); `saveTemplateId` stops normalising (normalisation test fails); `clearCv` also
+removes the template key (clear test fails); `isCvStorageEvent` matches the template key
+(cross-tab ignores test fails).
+
+**Not provable here:** restoring the template after a real reload, the picker's active
+state, and hydration ordering are browser behaviour; `node:test` stubs storage and this repo
+has no DOM renderer.
