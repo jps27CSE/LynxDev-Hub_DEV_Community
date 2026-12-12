@@ -407,6 +407,10 @@ test("importCvJson rejects bad JSON with ok:false and a message, and does not wr
   const result = importCvJson("{not json");
   assert.equal(result.ok, false);
   if (!result.ok) {
+    // The reason is what telemetry reports (M-1); the message is for the user.
+    // Pinned here because `importCvJson` is the only producer of the pair the
+    // route accepts, and a hardcoded reason would pass every UI check.
+    assert.equal(result.reason, "corrupt");
     assert.equal(typeof result.message, "string");
     assert.ok(result.message.length > 0);
   }
@@ -423,6 +427,7 @@ test("importCvJson rejects a bad shape with ok:false and a message, and does not
   );
   assert.equal(result.ok, false);
   if (!result.ok) {
+    assert.equal(result.reason, "invalid");
     assert.ok(result.message.length > 0);
   }
   assert.equal(storedRaw(), null);
@@ -433,6 +438,7 @@ test("importCvJson rejects an oversized payload before parse with ok:false and d
   const result = importCvJson(oversized);
   assert.equal(result.ok, false);
   if (!result.ok) {
+    assert.equal(result.reason, "too-large");
     assert.match(result.message, /too large/i);
   }
   assert.equal(storedRaw(), null);
@@ -447,6 +453,7 @@ test("importCvJson rejects an unsupported future version with ok:false", () => {
   const result = importCvJson(raw);
   assert.equal(result.ok, false);
   if (!result.ok) {
+    assert.equal(result.reason, "unsupported-version");
     assert.match(result.message, /newer version/i);
   }
   assert.equal(storedRaw(), null);

@@ -64,6 +64,7 @@ import {
   createEmptyCv,
   parseCvPayload,
   serializeCv,
+  type CvParseFailure,
 } from "./serialize";
 import { DEFAULT_PAPER_SIZE, isCvPaperSize, type CvPaperSize } from "./pages";
 import {
@@ -153,7 +154,17 @@ export type CvLoadResult = {
 
 export type CvImportResult =
   | { ok: true; data: CvData }
-  | { ok: false; message: string };
+  | {
+      ok: false;
+      /**
+       * Why the file was refused, for telemetry (production review M-1). The
+       * message is for the user; this is the closed vocabulary a log may hold.
+       * Carried through from `parseCvPayload` rather than re-derived, so the
+       * two cannot disagree.
+       */
+      reason: CvParseFailure;
+      message: string;
+    };
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -447,7 +458,7 @@ export function exportCvJson(data: CvData): string {
 export function importCvJson(raw: string): CvImportResult {
   const result = parseCvPayload(raw);
   if (!result.ok) {
-    return { ok: false, message: result.message };
+    return { ok: false, reason: result.reason, message: result.message };
   }
   return { ok: true, data: result.data };
 }

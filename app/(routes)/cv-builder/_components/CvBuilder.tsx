@@ -38,6 +38,7 @@ import {
   savePaperSize,
   saveTemplateId,
 } from "@/lib/cv/storage";
+import { reportCvFailure } from "@/lib/cv/telemetry";
 import BackupNudge from "./BackupNudge";
 import CvEditor from "./CvEditor";
 import CvPreview from "./CvPreview";
@@ -297,6 +298,9 @@ export default function CvBuilder() {
     setLoadedUserId(userId);
 
     if (result.status === "recovered") {
+      // M-1: a stored CV was deleted. This is the signal that turns a parser
+      // regression from "users are quiet" into a count.
+      reportCvFailure({ event: "cv.load", reason: "recovered" });
       // The toaster is already mounted in `app/provider.tsx`; this is the same
       // `toast` the rest of the app uses.
       toast.error("Could not read the CV saved for your account", {
@@ -304,6 +308,7 @@ export default function CvBuilder() {
           "The stored copy was damaged, so it has been removed. Start again or load the example.",
       });
     } else if (result.status === "unsupported") {
+      reportCvFailure({ event: "cv.load", reason: "unsupported" });
       // Not damage: a newer build's CV this one cannot read. Keep it and pause
       // writes — returning empty data with autosave on would destroy it on the
       // first keystroke.
@@ -362,9 +367,21 @@ export default function CvBuilder() {
     // user resolves it with a reload.
     if (writesBlockedRef.current) return "paused";
     const savability = inspectCvSavability(next);
-    if (!savability.ok) return savability.reason;
+    if (!savability.ok) {
+      // Reported from the single write path rather than beside each toast, so
+      // autosave, `flush` and any future caller are covered by one call. The
+      // reporter dedupes, so a repeated failure is one count per page load.
+      reportCvFailure({ event: "cv.save", reason: savability.reason });
+      return savability.reason;
+    }
     const result = saveCv(owner, next);
-    return result.ok ? "ok" : "storage-failed";
+    if (!result.ok) {
+      // Storage refused the write: full, blocked, or a privacy mode. The user
+      // sees the toast/indicator; this is what makes the rate of it visible.
+      reportCvFailure({ event: "cv.save", reason: "storage-failed" });
+      return "storage-failed";
+    }
+    return "ok";
   }, []);
 
   /** Clear the pending timer and write whatever the form currently holds. */
@@ -601,6 +618,7 @@ export default function CvBuilder() {
     // exceed the character cap inside `importCvJson`. This check can therefore
     // only refuse early — it never lets an over-limit payload reach the parser.
     if (file.size > MAX_PAYLOAD_CHARS) {
+      reportCvFailure({ event: "cv.import", reason: "too-large" });
       toast.error("That file is too large", {
         description: `The limit is ${MAX_PAYLOAD_CHARS / 1024} KB.`,
       });
@@ -620,6 +638,9 @@ export default function CvBuilder() {
 
     const result = importCvJson(text);
     if (!result.ok) {
+      // The reason, not the message: which check refused the file is the
+      // operational question; the field-level sentence is for the user.
+      reportCvFailure({ event: "cv.import", reason: result.reason });
       // `message` names the field and the expectation, never the file's
       // contents, so it is safe to show. Current data is untouched — nothing
       // was applied.
