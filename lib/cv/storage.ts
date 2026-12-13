@@ -168,6 +168,26 @@ export type CvImportResult =
 
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/**
+ * The last storage object whose access probe succeeded (production review
+ * finding P-5).
+ *
+ * `getStorage` runs on every storage operation — once per 500 ms autosave, plus
+ * each load/save of the paper and template preferences — and its probe costs two
+ * synchronous `setItem`/`removeItem` calls every time, plus writing and deleting
+ * a transient key on the origin. A browser hands back one `Storage` object per
+ * origin, so caching by identity means the probe runs once per page load.
+ *
+ * Identity, not a module-level boolean: the test harness swaps
+ * `globalThis.localStorage` between cases, and a boolean would serve the
+ * previous case's storage to the next one. A future call site that looks at a
+ * second storage object is handled for the same reason.
+ *
+ * Only success is cached. Caching `null` would keep a user who unblocks storage
+ * mid-session broken until they reload, and the failure path is not the hot one.
+ */
+let probedStorage: StorageLike | null = null;
+
 function getStorage(): StorageLike | null {
   if (typeof window === "undefined") return null;
   try {
@@ -175,10 +195,12 @@ function getStorage(): StorageLike | null {
       window.localStorage ??
       (globalThis as unknown as { localStorage?: StorageLike }).localStorage;
     if (!storage) return null;
+    if (storage === probedStorage) return storage;
     // Probe access: some privacy modes expose the object but throw on use.
     const probe = "__cv_storage_probe__";
     storage.setItem(probe, "1");
     storage.removeItem(probe);
+    probedStorage = storage;
     return storage;
   } catch {
     return null;

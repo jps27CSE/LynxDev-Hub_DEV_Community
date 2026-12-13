@@ -756,6 +756,77 @@ test("loadCv keeps a non-numeric-version envelope as unsupported (does not delet
 });
 
 // ---------------------------------------------------------------------------
+// Probe cost (production review P-5)
+// ---------------------------------------------------------------------------
+
+/**
+ * Counts the access probe. The key literal is duplicated from the module on
+ * purpose: renaming the probe without updating this test makes the count 0 and
+ * the assertions below fail, rather than silently measuring nothing.
+ */
+class CountingStorage extends MemoryStorage {
+  probes = 0;
+
+  override setItem(key: string, value: string): void {
+    if (key === "__cv_storage_probe__") this.probes += 1;
+    super.setItem(key, value);
+  }
+}
+
+test("the storage probe runs once per storage object, not once per operation", () => {
+  const storage = installStorage(new CountingStorage());
+
+  // Every one of these used to probe: two autosaves, a load, and two preference
+  // calls. The probe is two synchronous storage operations, and it ran on the
+  // 500 ms autosave path.
+  saveCv(USER_A, sampleCv());
+  saveCv(USER_A, sampleCv());
+  loadCv(USER_A);
+  savePaperSize("letter");
+  loadTemplateId();
+
+  assert.equal(storage.probes, 1);
+});
+
+test("a different storage object is probed on its own merits", () => {
+  // A module-level "already probed" boolean would serve the first object to the
+  // second — which is exactly what the test harness does between cases.
+  const first = installStorage(new CountingStorage());
+  saveCv(USER_A, sampleCv());
+  saveCv(USER_A, sampleCv());
+
+  const second = installStorage(new CountingStorage());
+  saveCv(USER_A, sampleCv());
+  saveCv(USER_A, sampleCv());
+
+  assert.equal(first.probes, 1);
+  assert.equal(second.probes, 1);
+});
+
+test("a failed probe is not cached: storage that becomes usable is picked up", () => {
+  // Caching the failure would leave a user who unblocks storage (or dismisses a
+  // permission prompt) broken until they reload.
+  class IntermittentStorage extends CountingStorage {
+    blocked = true;
+
+    override setItem(key: string, value: string): void {
+      if (key === "__cv_storage_probe__" && this.blocked) {
+        throw new DOMException("Blocked", "SecurityError");
+      }
+      super.setItem(key, value);
+    }
+  }
+
+  const storage = installStorage(new IntermittentStorage());
+  assert.equal(loadCv(USER_A).status, "empty");
+  assert.equal(saveCv(USER_A, sampleCv()).ok, false);
+
+  storage.blocked = false;
+  assert.deepEqual(saveCv(USER_A, sampleCv()), { ok: true });
+  assert.equal(loadCv(USER_A).status, "loaded");
+});
+
+// ---------------------------------------------------------------------------
 // 2026-12-11 fix round: write results (L-1) and quarantine on recovery (R-2)
 // ---------------------------------------------------------------------------
 
