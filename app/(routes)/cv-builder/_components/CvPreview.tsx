@@ -16,6 +16,8 @@ import {
   type CvPaperSize,
   estimatePageCount,
   formatPageEstimate,
+  getCvPaperSize,
+  mmToPx,
 } from "@/lib/cv/pages";
 
 type Props = {
@@ -33,6 +35,26 @@ type Props = {
 
 /**
  * On-screen preview: the white CV document plus an advisory page estimate.
+ *
+ * Fit to width
+ * ------------
+ * The document is drawn at its real paper width (`210mm` = ~794 CSS px) because
+ * that is what makes the preview trustworthy — line breaks and page count are
+ * the print result. A side panel is 520–640 px, so the document is scaled down
+ * to fit by a wrapper transform rather than left to overflow: the previous
+ * `overflow-x-auto` cut the right third of every CV until the reader scrolled
+ * sideways inside the panel.
+ *
+ * Two consequences worth stating:
+ *
+ * - The measurement must not read a transformed box. `getBoundingClientRect()`
+ *   includes ancestor transforms, so measuring the scaled document would shrink
+ *   the height and under-report pages. `offsetHeight` is the layout height and
+ *   is unaffected by `transform`; it rounds to an integer, which is well inside
+ *   `PAGE_FIT_TOLERANCE_MM`.
+ * - Scaling changes pixels, not layout: `mm` and `pt` are absolute, so line
+ *   breaks and the number of pages are identical to the 1:1 render. The print
+ *   portal still renders at full size (§ in `CvBuilder`).
  *
  * The estimate is a tip (D10), not a promise — the browser print dialog is the
  * authority. We measure the full rendered document box (including its padding)
@@ -53,6 +75,7 @@ export default function CvPreview({
   onPageEstimate,
 }: Props) {
   const docRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
   const lastReportedRef = useRef<number | null | undefined>(undefined);
   const [estimate, setEstimate] = useState<CvPageEstimate>({
     pageCount: 1,
@@ -61,6 +84,14 @@ export default function CvPreview({
     printableHeightMm: 0,
     measured: false,
   });
+  /** Unscaled document height, so the scaled wrapper can reserve the right space. */
+  const [documentHeightPx, setDocumentHeightPx] = useState(0);
+  /** Width available to the document inside this panel. `null` until measured. */
+  const [availableWidth, setAvailableWidth] = useState<number | null>(null);
+
+  const documentWidthPx = mmToPx(getCvPaperSize(paperSize).widthMm);
+  const scale =
+    availableWidth === null ? 1 : Math.min(1, availableWidth / documentWidthPx);
 
   /**
    * Read the document box, turn it into a page estimate and report it. Depends
@@ -71,7 +102,11 @@ export default function CvPreview({
     const element = docRef.current;
     if (!element) return;
 
-    const heightPx = element.getBoundingClientRect().height;
+    // `offsetHeight`, not `getBoundingClientRect()` — see the fit-to-width note
+    // above: the wrapper applies a `transform`, and a rect would measure the
+    // scaled box, under-reporting the page count.
+    const heightPx = element.offsetHeight;
+    setDocumentHeightPx(heightPx);
     const { marginMm } = getCvTemplate(templateId).tokens;
     const next = estimatePageCount({
       documentHeightPx: heightPx,
@@ -91,6 +126,27 @@ export default function CvPreview({
       }
     }
   }, [templateId, paperSize, onPageEstimate]);
+
+  // Track the panel width so the document can be scaled to fit it. A layout
+  // effect so the first paint is already scaled rather than showing one frame of
+  // a cut-off CV. The document is sized from this state, and that sized box is
+  // what the observer watches — the two cannot feed each other, because the
+  // observed element is the full-width viewport, not the scaled document.
+  useLayoutEffect(() => {
+    const element = viewportRef.current;
+    if (!element) return;
+
+    const update = () => {
+      const width = element.clientWidth;
+      setAvailableWidth((previous) => (previous === width ? previous : width));
+    };
+    update();
+
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
 
   // Measure after every data change (a keystroke reflows the document). A layout
   // effect so the page-count tip updates in the same paint as the text rather
@@ -148,8 +204,8 @@ export default function CvPreview({
     >
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="text-xs text-muted-foreground">
-          Live preview — the document stays white so you see exactly what
-          prints.
+          Live preview, scaled to fit — the document stays white so you see what
+          prints; the print dialog renders it at full size.
         </p>
         <p className="text-xs text-muted-foreground" aria-live="polite">
           <span className="font-medium text-foreground/80">{label}</span>
@@ -160,15 +216,37 @@ export default function CvPreview({
           ) : null}
         </p>
       </div>
-      <div className="overflow-x-auto">
-        <div className="mx-auto w-max">
-          <div ref={docRef}>
-            <CvDocument
-              data={data}
-              templateId={templateId}
-              paperSize={paperSize}
-              className="shadow-xl shadow-black/30"
-            />
+      {/*
+       * The document is laid out at full paper width and then scaled to the
+       * panel. The inner spacer carries the *scaled* height so the section
+       * reserves exactly the space the CV visually occupies — without it the
+       * scaled document would leave a tall empty gap below itself, because
+       * `transform` does not affect layout.
+       */}
+      <div ref={viewportRef} className="overflow-hidden">
+        <div
+          style={{
+            width: documentWidthPx * scale,
+            height: documentHeightPx > 0 ? documentHeightPx * scale : undefined,
+            position: "relative",
+            marginInline: "auto",
+          }}
+        >
+          <div
+            style={{
+              width: documentWidthPx,
+              transform: `scale(${scale})`,
+              transformOrigin: "top left",
+            }}
+          >
+            <div ref={docRef}>
+              <CvDocument
+                data={data}
+                templateId={templateId}
+                paperSize={paperSize}
+                className="shadow-xl shadow-black/30"
+              />
+            </div>
           </div>
         </div>
       </div>

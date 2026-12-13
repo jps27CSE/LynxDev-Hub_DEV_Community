@@ -792,7 +792,7 @@ export default function CvBuilder() {
            */}
           {writesBlocked && !storageConflict ? <OtherTabNotice /> : null}
           {suggestBackup ? <BackupNudge onDownload={handleExport} /> : null}
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,430px)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]">
+          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,600px)]">
             <div className="min-w-0 space-y-4">
               <CvReviewPanel
                 findings={findings}
@@ -902,7 +902,7 @@ function OtherTabNotice() {
 function BuilderSkeleton() {
   return (
     <div
-      className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,430px)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,520px)]"
+      className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,600px)]"
       aria-hidden
     >
       <div className="space-y-4">
