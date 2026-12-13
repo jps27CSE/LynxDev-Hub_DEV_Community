@@ -94,6 +94,8 @@ Recommendation: **raise `MAX_PAYLOAD_CHARS` to 1 MB** rather than tighten `CV_LI
 **P-5 (Low) — `getStorage()` writes and removes a probe key on every save.**
 `saveCv` → `getStorage` → `setItem("__cv_storage_probe__")` + `removeItem` every 500 ms while typing. Two synchronous storage operations and a transient key per save. Memoize the storage handle after the first successful probe for the page lifetime. (Also see L-1: the probe is the mechanism that turns "quota full" into a silent no-op.)
 
+**Resolved in P-5.** The handle is cached **by object identity**, not with a module-level boolean: the test harness swaps `globalThis.localStorage` between cases (a boolean would serve the previous case's storage to the next) and a future second `Storage` object would be handed the first one. Only *success* is cached, so a user who unblocks storage mid-session is retried rather than stranded until reload. Three tests count probe writes: one probe per storage object across save/save/load/prefs, one each for two different objects, and a failed probe retried once unblocked. Three mutations observed red. The probe now runs once per page load instead of twice per save — small next to P-1's 25–466 ms per keystroke, which is why it ranked last.
+
 ---
 
 ## 3. Scaling
@@ -225,7 +227,7 @@ Both are behind `AlertDialog` confirmation, and both are destructive. Export is 
 
 **Not recommended:** moving the CV to TiDB without an explicit consent + encryption design. It would add RU cost, a new attack surface, and break the plan's D2 ("no PII in TiDB") for a convenience the export/import path already covers.
 
-**Closed so far** — L-1 / R-2 (T1, `d4c01d6`), S-1 (T2, `52fe1ad`), P-1 / P-2 / P-3 (T3, `c58fdb7`), R-1 / R-3 (T4, `f595ee1`), P-4 and template persistence (T5, delivered uncommitted — plan §17), M-1 / M-2 (T6, delivered uncommitted — plan §18). Still open: P-5, S-2, and L-2 (client error reporting beyond this route, which M-2 partly covers).
+**Closed so far** — L-1 / R-2 (T1, `d4c01d6`), S-1 (T2, `52fe1ad`), P-1 / P-2 / P-3 (T3, `c58fdb7`), R-1 / R-3 (T4, `f595ee1`), P-4 and template persistence (T5, `ef8d77a`), M-1 / M-2 (T6, `4bd65f5`), P-5 (delivered uncommitted — plan §19). Still open: **S-2** (CSP, platform-wide) and L-2 (client error reporting beyond this route, which M-2 partly covers).
 
 ---
 

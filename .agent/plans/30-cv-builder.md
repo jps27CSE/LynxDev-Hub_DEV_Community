@@ -691,3 +691,56 @@ are DOM behaviour with no renderer; and every report after the first per page
 load is dropped by design, which a manual check must not read as "broken".
 Without `LOG_DRAIN_URL` configured, Hobby runtime logs are short-lived, so the
 drain is what makes this durable — it is a deployment decision, not a code one.
+
+## 19. Post-review fix P-5 — memoise the storage probe (implemented 2026-12-13, uncommitted)
+
+Source: `docs/production-review-cv-builder.md` finding **P-5**.
+
+**What was wrong.** `getStorage()` ran on *every* storage operation, and each
+call wrote and then deleted `__cv_storage_probe__` to prove the origin is
+usable. Measured call sites: one per 500 ms autosave, plus every load/save of
+the paper size and template id. So typing cost two synchronous `Storage`
+operations and a transient key per save, on the same main thread that P-1 already
+measured at 25–466 ms per keystroke. Two ops is not the dominant cost — P-1 is —
+but it is the only part of that path that does work no user asked for.
+
+**What changed.** One module-level `probedStorage: StorageLike | null` holding
+the object whose probe succeeded.
+
+- **Identity, not a boolean.** A module-level `let probed = false` would have
+  been smaller and wrong here in two directions: the test harness swaps
+  `globalThis.localStorage` between cases (so case *N* would hand its handle to
+  case *N+1*), and a future call site that reads a second `Storage` object
+  (sessionStorage diagnostics, a migration path) would be served the first one.
+  Comparing the object means each new object proves itself exactly once.
+- **Only success is cached.** Caching the failure would strand any user who
+  unblocks storage mid-session — dismisses a permission prompt, frees quota —
+  until they reload, and the failure path is not the hot one. The cost is that
+  the probe still runs on every call while storage is refusing writes; that is
+  the correct trade because those calls are already failing and reported.
+- **No test-only reset export.** The identity comparison is its own seam: the
+  harness gets a fresh probe for free by installing a fresh object, and a
+  production caller cannot reach a "pretend you haven't probed" switch.
+
+**Tests** — `tests/cv-storage.test.ts`, three cases (+3, 1089 → 1092):
+`CountingStorage` counts `setItem("__cv_storage_probe__")` and a full
+save/save/load/prefs/prefs sequence must probe **once**; two different installed
+objects must probe **once each**; an `IntermittentStorage` whose probe throws
+must be retried once unblocked and then save and load successfully.
+
+The counting class duplicates the probe key literal on purpose: renaming the
+constant in the module without updating the test drives the count to 0 and the
+assertion fails, instead of the test silently asserting nothing.
+
+**Verified:** `npx tsc --noEmit` exit 0; `npm test` **1092 pass / 154 suites /
+0 fail**; Prettier clean; `npm run build` clean and `/cv-builder` still `○`.
+Three mutations observed red and restored byte-identically
+(sha256 `cdb9401d…bb922ce`): dropping the identity short-circuit (2 tests red),
+substituting a module-level boolean (3 red, including the failed-probe case),
+and assigning `probedStorage` *before* the probe so failures are cached (1 red).
+
+**Not provable here:** that the probe now runs once per *page load* in a real
+browser. The unit proves once per storage object per module instance; the page
+lifetime claim rests on the browser handing back one `Storage` object per
+origin, which is spec, not measurement. The visible gain on the autosave path
+needs the same Chrome trace that T3/P-1 still owes.
