@@ -39,6 +39,10 @@ function TerminalLines() {
       <p className="text-slate-300">
         <span className="text-cyan-400">✔</span> 5 roadmaps · 96 topics mapped
       </p>
+      <p className="text-slate-300">
+        <span className="text-cyan-400">✔</span> cv builder · 4 templates · ATS
+        checks
+      </p>
       <p className="mt-3 text-slate-400">
         <span className="text-cyan-400">$</span> welcome, developer.
         <span className="neon-caret" />
@@ -79,8 +83,8 @@ function Hero() {
             <p className="mt-6 text-base sm:text-lg text-muted-foreground max-w-xl mx-auto lg:mx-0 leading-relaxed">
               Interactive courses, step-by-step roadmaps, an 18-module DSA path
               with deep-dive lessons and step-through animations, interview
-              prep, and hands-on system design — handcrafted, zero-cost, and
-              built for engineers who want to ship.
+              prep, hands-on system design, and an ATS-safe CV builder —
+              handcrafted, zero-cost, and built for engineers who want to ship.
             </p>
 
             <div className="mt-9 flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4">

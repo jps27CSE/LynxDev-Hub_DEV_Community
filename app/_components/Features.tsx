@@ -2,6 +2,7 @@ import {
   BookOpen,
   BrainCircuit,
   Code2,
+  FileUser,
   Map,
   Network,
   Target,
@@ -17,7 +18,27 @@ type Feature = {
   chip: string;
 };
 
+/**
+ * The whole platform on one screen: one card per feature, sitting at the very
+ * bottom of the homepage as a closing index rather than an introduction.
+ *
+ * Every card is the same size — no spanning, no featured tile. Seven features
+ * cannot divide evenly into two, three or four columns, so the last row is
+ * short by design; `auto-rows-fr` keeps every row the height of the tallest
+ * card, and the seventh card is centred at `lg` so the short row reads as
+ * deliberate instead of as two missing cards. Adding an eighth feature fills
+ * that row and is the only change needed.
+ */
 const features: Feature[] = [
+  {
+    title: "CV Builder",
+    description:
+      "Four ATS-safe templates, a review that runs as you type, and print at true A4 or Letter size — saved in your browser, never in our database.",
+    icon: FileUser,
+    accent: "text-emerald-400",
+    glow: "bg-emerald-400/10 shadow-[0_0_20px_rgba(52,211,153,0.2)]",
+    chip: "text-emerald-400/80",
+  },
   {
     title: "Interactive Courses",
     description:
@@ -39,7 +60,7 @@ const features: Feature[] = [
   {
     title: "DSA Problems",
     description:
-      "18 modules from arrays to dynamic programming — 59 deep-dive lessons with worked traces and step-through animations, runnable code and build tasks. Practice 220+ problems, statement and editor side by side.",
+      "18 modules from arrays to dynamic programming — 59 deep-dive lessons with worked traces and step-through animations. 219 problems with the statement and editor side by side.",
     icon: BrainCircuit,
     accent: "text-amber-400",
     glow: "bg-amber-400/10 shadow-[0_0_20px_rgba(251,191,36,0.2)]",
@@ -78,14 +99,15 @@ function SectionKicker() {
   return (
     <div className="text-center mb-14">
       <div className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-4 py-1.5 font-mono text-xs text-muted-foreground mb-5">
-        <span className="text-cyan-400">//</span> features
+        <span className="text-cyan-400">//</span> everything at a glance
       </div>
       <h2 className="text-3xl sm:text-4xl font-display font-bold tracking-tight text-balance">
         Everything you need to{" "}
         <span className="neon-text-gradient">level up</span>
       </h2>
       <p className="mt-4 text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto">
-        From zero to job-ready — all free, all in one place.
+        Seven features, one free account — from your first exercise to a CV that
+        survives the parser.
       </p>
     </div>
   );
@@ -96,14 +118,21 @@ function Features() {
     <section className="py-20 sm:py-28 border-b border-border/40 bg-[#07090e]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <SectionKicker />
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6 items-stretch">
-          {features.map((feature) => {
+        <div className="grid gap-6 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">
+          {features.map((feature, index) => {
             const Icon = feature.icon;
             return (
-              <div key={feature.title} className="neon-border h-full">
+              <div
+                key={feature.title}
+                className={`neon-border h-full ${
+                  index === features.length - 1
+                    ? "sm:col-span-2 sm:w-[calc(50%-0.75rem)] sm:justify-self-center lg:col-span-1 lg:col-start-2 lg:w-full"
+                    : ""
+                }`}
+              >
                 <div className="rounded-[calc(1rem-1px)] bg-card p-6 h-full flex flex-col">
                   <div
-                    className={`w-12 h-12 rounded-xl flex items-center justify-center mb-5 ${feature.glow}`}
+                    className={`w-12 h-12 shrink-0 rounded-xl flex items-center justify-center mb-5 ${feature.glow}`}
                   >
                     <Icon className={`w-6 h-6 ${feature.accent}`} />
                   </div>

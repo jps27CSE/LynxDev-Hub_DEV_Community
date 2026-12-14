@@ -7,10 +7,14 @@ import {
   BrainCircuit,
   Code2,
   Database,
+  FileCheck2,
+  FileUser,
   ListChecks,
+  Lock,
   LucideIcon,
   Map,
   Network,
+  Printer,
   ShieldCheck,
   Sparkles,
   Target,
@@ -36,6 +40,10 @@ const iconMap: Record<string, LucideIcon> = {
   Workflow,
   ShieldCheck,
   Sparkles,
+  FileUser,
+  FileCheck2,
+  Printer,
+  Lock,
 };
 
 const accentMap: Record<string, { accent: string; glow: string }> = {
@@ -82,6 +90,22 @@ const accentMap: Record<string, { accent: string; glow: string }> = {
   Sparkles: {
     accent: "text-emerald-400",
     glow: "bg-emerald-400/10 shadow-[0_0_20px_rgba(52,211,153,0.2)]",
+  },
+  FileUser: {
+    accent: "text-emerald-400",
+    glow: "bg-emerald-400/10 shadow-[0_0_20px_rgba(52,211,153,0.2)]",
+  },
+  FileCheck2: {
+    accent: "text-amber-400",
+    glow: "bg-amber-400/10 shadow-[0_0_20px_rgba(251,191,36,0.2)]",
+  },
+  Printer: {
+    accent: "text-violet-400",
+    glow: "bg-violet-400/10 shadow-[0_0_20px_rgba(139,92,246,0.2)]",
+  },
+  Lock: {
+    accent: "text-lime-400",
+    glow: "bg-lime-400/10 shadow-[0_0_20px_rgba(163,230,53,0.2)]",
   },
 };
 
@@ -203,9 +227,9 @@ export default function WhatsNewPage() {
 
         <div className="mt-12 flex flex-col sm:flex-row items-center justify-center gap-3">
           <Button asChild size="lg" className="w-full sm:w-auto">
-            <Link href="/roadmaps">
-              <Map className="w-4 h-4" />
-              Explore Roadmaps
+            <Link href="/cv-builder">
+              <FileUser className="w-4 h-4" />
+              Build your CV
             </Link>
           </Button>
           <Button

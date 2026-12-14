@@ -1,0 +1,1109 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Build record 30 / Task 2 — CV review engine</title>
+    <style>
+      :root {
+        --paper: #f3f0e7;
+        --paper-deep: #e7e2d3;
+        --ink: #16150f;
+        --ink-soft: #4a473c;
+        --ink-faint: #837d6d;
+        --rule: rgba(22, 21, 15, 0.22);
+        --rule-soft: rgba(22, 21, 15, 0.1);
+        --signal: #a8330f;
+        --pass: #1d5137;
+        --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo,
+          Consolas, "Liberation Mono", monospace;
+        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+          "Times New Roman", serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--paper);
+      }
+
+      body {
+        margin: 0;
+        color: var(--ink);
+        background-image:
+          linear-gradient(var(--rule-soft) 1px, transparent 1px),
+          linear-gradient(90deg, var(--rule-soft) 1px, transparent 1px);
+        background-size: 100% 28px, 28px 100%;
+        background-position: 0 0;
+        font-family: var(--serif);
+        font-size: 16.5px;
+        line-height: 1.62;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .sheet {
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 44px 40px 96px;
+      }
+
+      .masthead {
+        border-top: 6px solid var(--ink);
+        border-bottom: 1px solid var(--ink);
+        padding: 22px 0 26px;
+      }
+
+      .eyebrow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: baseline;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+
+      .eyebrow .square {
+        width: 9px;
+        height: 9px;
+        background: var(--signal);
+        display: inline-block;
+        transform: translateY(1px);
+      }
+
+      h1 {
+        font-size: clamp(2.3rem, 5.4vw, 3.9rem);
+        line-height: 0.98;
+        letter-spacing: -0.022em;
+        font-weight: 600;
+        margin: 18px 0 10px;
+        text-wrap: balance;
+      }
+
+      h1 .thin {
+        display: block;
+        font-weight: 400;
+        font-style: italic;
+        color: var(--ink-soft);
+        font-size: 0.52em;
+        letter-spacing: -0.01em;
+        margin-top: 10px;
+      }
+
+      .lede {
+        max-width: 62ch;
+        font-size: 1.05rem;
+        margin: 0 0 22px;
+      }
+
+      .meta {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 1px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        margin-top: 24px;
+      }
+
+      .meta div {
+        background: var(--paper);
+        padding: 10px 12px;
+      }
+
+      .meta dt {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin: 0 0 3px;
+      }
+
+      .meta dd {
+        margin: 0;
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--ink);
+        word-break: break-word;
+      }
+
+      section {
+        display: grid;
+        grid-template-columns: 74px minmax(0, 1fr);
+        gap: 0 28px;
+        padding: 40px 0 8px;
+        border-bottom: 1px solid var(--rule);
+      }
+
+      section > * {
+        grid-column: 2;
+      }
+
+      section > .rail {
+        grid-column: 1;
+        grid-row: 1 / span 40;
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        padding-top: 6px;
+      }
+
+      section > .rail strong {
+        display: block;
+        font-family: var(--serif);
+        font-size: 2.9rem;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        font-weight: 400;
+        color: var(--ink);
+        margin-bottom: 8px;
+      }
+
+      h2 {
+        font-size: 1.42rem;
+        line-height: 1.2;
+        letter-spacing: -0.012em;
+        margin: 0 0 14px;
+        font-weight: 600;
+      }
+
+      h3 {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        margin: 30px 0 10px;
+        font-weight: 600;
+      }
+
+      p {
+        margin: 0 0 14px;
+      }
+
+      a {
+        color: var(--signal);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 2px;
+      }
+
+      ul,
+      ol {
+        margin: 0 0 16px;
+        padding-left: 20px;
+      }
+
+      li {
+        margin-bottom: 7px;
+      }
+
+      li::marker {
+        color: var(--ink-faint);
+      }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.86em;
+        background: var(--paper-deep);
+        padding: 1px 5px;
+        border-radius: 2px;
+      }
+
+      pre {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        background: var(--paper-deep);
+        border: 1px solid var(--rule);
+        padding: 16px 18px;
+        overflow-x: auto;
+        margin: 0 0 18px;
+        tab-size: 2;
+      }
+
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: inherit;
+      }
+
+      .callout {
+        border-left: 5px solid var(--signal);
+        background: var(--paper-deep);
+        padding: 16px 20px;
+        margin: 22px 0;
+      }
+
+      .callout .label {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--signal);
+        display: block;
+        margin-bottom: 6px;
+      }
+
+      .callout p:last-child {
+        margin-bottom: 0;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        margin: 0 0 18px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        border-top: 1px solid var(--ink);
+        font-size: 0.92rem;
+      }
+
+      caption {
+        text-align: left;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        padding-bottom: 8px;
+      }
+
+      th {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        text-align: left;
+        font-weight: 600;
+        color: var(--ink-soft);
+        padding: 9px 12px 9px 0;
+        border-bottom: 1px solid var(--ink);
+        vertical-align: bottom;
+      }
+
+      td {
+        padding: 10px 12px 10px 0;
+        border-bottom: 1px solid var(--rule-soft);
+        vertical-align: top;
+      }
+
+      td.mono,
+      th.mono {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .pass,
+      .note,
+      .warn,
+      .err {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .pass {
+        color: var(--pass);
+      }
+
+      .pass::before {
+        content: "▪ ";
+      }
+
+      .note {
+        color: var(--ink-soft);
+      }
+
+      .warn,
+      .err {
+        color: var(--signal);
+      }
+
+      .decisions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 1px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        margin-bottom: 20px;
+      }
+
+      .decision {
+        background: var(--paper);
+        padding: 16px 18px 14px;
+      }
+
+      .decision b {
+        display: block;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--signal);
+        margin-bottom: 6px;
+        font-weight: 600;
+      }
+
+      .decision h4 {
+        font-size: 1.02rem;
+        margin: 0 0 6px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+
+      .decision p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: var(--ink-soft);
+      }
+
+      .zero {
+        display: flex;
+        align-items: baseline;
+        gap: 18px;
+        border-top: 3px double var(--ink);
+        border-bottom: 3px double var(--ink);
+        padding: 18px 4px;
+        margin: 22px 0 24px;
+      }
+
+      .zero .figure {
+        font-family: var(--serif);
+        font-size: clamp(3rem, 9vw, 5.2rem);
+        line-height: 0.85;
+        letter-spacing: -0.05em;
+        font-weight: 400;
+        color: var(--pass);
+      }
+
+      .zero .caption {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        line-height: 1.55;
+        max-width: 34ch;
+      }
+
+      footer {
+        margin-top: 44px;
+        padding-top: 18px;
+        border-top: 6px solid var(--ink);
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+
+      @media (max-width: 720px) {
+        .sheet {
+          padding: 26px 20px 64px;
+        }
+
+        section {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+
+        section > *,
+        section > .rail {
+          grid-column: 1;
+        }
+
+        section > .rail {
+          grid-row: auto;
+          padding: 0 0 8px;
+        }
+
+        section > .rail strong {
+          display: inline;
+          font-size: 1.1rem;
+          margin-right: 8px;
+          font-family: var(--mono);
+        }
+
+        .zero {
+          flex-direction: column;
+          gap: 8px;
+        }
+      }
+
+      @media print {
+        html,
+        body {
+          background: #fff;
+          background-image: none;
+        }
+
+        body {
+          font-size: 11pt;
+        }
+
+        .sheet {
+          max-width: none;
+          padding: 0;
+        }
+
+        section {
+          break-inside: avoid-page;
+        }
+
+        .decision,
+        tr,
+        .callout,
+        .zero {
+          break-inside: avoid;
+        }
+
+        a {
+          color: inherit;
+          text-decoration: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .masthead,
+        section {
+          animation: settle 420ms ease-out both;
+        }
+
+        section:nth-of-type(2) {
+          animation-delay: 40ms;
+        }
+        section:nth-of-type(3) {
+          animation-delay: 70ms;
+        }
+        section:nth-of-type(4) {
+          animation-delay: 100ms;
+        }
+        section:nth-of-type(5) {
+          animation-delay: 130ms;
+        }
+        section:nth-of-type(6) {
+          animation-delay: 160ms;
+        }
+        section:nth-of-type(7) {
+          animation-delay: 190ms;
+        }
+
+        @keyframes settle {
+          from {
+            opacity: 0;
+            transform: translateY(6px);
+          }
+          to {
+            opacity: 1;
+            transform: none;
+          }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sheet">
+      <header class="masthead">
+        <div class="eyebrow">
+          <span class="square" aria-hidden="true"></span>
+          <span>LynxDEV · build record 30</span>
+          <span>task 02 / 08</span>
+          <span>2026-12-07</span>
+        </div>
+        <h1>
+          CV Builder — review engine
+          <span class="thin"
+            >Fourteen rules, one example that must satisfy all of them, and
+            two agents who never saw each other's files.</span
+          >
+        </h1>
+        <p class="lede">
+          Task 2 of the CV builder: the deterministic checklist that tells a
+          user what a recruiter's software cannot read, plus the example CV that
+          doubles as proof the rules do not fire on good content.
+        </p>
+
+        <dl class="meta">
+          <div>
+            <dt>Plan</dt>
+            <dd>.agent/plans/30-cv-builder.md</dd>
+          </div>
+          <div>
+            <dt>Branch</dt>
+            <dd>feature/cv-builder</dd>
+          </div>
+          <div>
+            <dt>Status</dt>
+            <dd>uncommitted · awaiting manual test</dd>
+          </div>
+          <div>
+            <dt>Full suite</dt>
+            <dd><span class="pass">834 pass / 0 fail</span></dd>
+          </div>
+          <div>
+            <dt>New tests</dt>
+            <dd><span class="pass">24</span></dd>
+          </div>
+          <div>
+            <dt>Typecheck</dt>
+            <dd><span class="pass">exit 0</span></dd>
+          </div>
+        </dl>
+      </header>
+
+      <!-- 01 -->
+      <section>
+        <div class="rail"><strong>01</strong>Why</div>
+        <h2>What a review engine is for</h2>
+        <p>
+          The CV the user writes is read twice: once by a person, and once by
+          software that decides whether the person ever sees it. That software —
+          Workday, Greenhouse, Lever, iCIMS — parses the file into fields before
+          any human opens it. A layout that looks composed in a screenshot can
+          parse as scrambled text, and the applicant is screened out with no
+          message.
+        </p>
+        <p>
+          So the engine checks things a parser and a tired recruiter both care
+          about, and it does so <strong>deterministically</strong>: same input,
+          same findings, no model, no API call, no cost. Every rule below is a
+          sentence you could explain to the user, which is the point — a finding
+          they cannot act on is noise.
+        </p>
+
+        <div class="callout">
+          <span class="label">Scope, stated honestly</span>
+          <p>
+            This checks the <em>advice</em>, not the output. It cannot tell you
+            whether Workday can parse a given PDF — that is measured against a
+            real parser, and this repo has none. What it can tell you is whether
+            the CV has the properties that make parsing likely: dates,
+            quantified bullets, standard sections, no copy-paste residue.
+          </p>
+        </div>
+      </section>
+
+      <!-- 02 -->
+      <section>
+        <div class="rail"><strong>02</strong>Split</div>
+        <h2>Two agents, no shared file</h2>
+        <p>
+          The example CV is data; the review engine is logic. Neither imports
+          the other, so both ran at once. That independence is also the whole
+          test: because they were written blind, an example that passes proves
+          something a co-written pair would not.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Agent assignments</caption>
+            <thead>
+              <tr>
+                <th scope="col">Agent</th>
+                <th scope="col">Scope</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">2A</td>
+                <td>
+                  <code>config/cv/example.ts</code> — one coherent fictional
+                  engineer, 15 quantified bullets.
+                </td>
+                <td><span class="pass">146 lines</span></td>
+              </tr>
+              <tr>
+                <td class="mono">2B</td>
+                <td>
+                  <code>lib/cv/review.ts</code> +
+                  <code>tests/cv-review.test.ts</code> — the 14 rules, sorting,
+                  per-bullet locations.
+                </td>
+                <td><span class="pass">24 / 24</span></td>
+              </tr>
+              <tr>
+                <td class="mono">lead</td>
+                <td>
+                  The cross-file invariant, a third mutation, a
+                  <em>failed</em> mutation caught, plan correction.
+                </td>
+                <td><span class="pass">834 / 834</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          Both were told to forbid imports of the other's file, commits, and
+          out-of-scope edits. What they were <em>not</em> told was the other's
+          content — 2A wrote bullets without knowing the 160-character limit,
+          2B wrote the limit without knowing the bullets.
+        </p>
+      </section>
+
+      <!-- 03 -->
+      <section>
+        <div class="rail"><strong>03</strong>The check</div>
+        <h2>The junction only the lead could test</h2>
+        <p>
+          The example is a seed <em>and</em> the engine's clean fixture: it must
+          produce <strong>zero findings</strong>. If it trips a rule, either the
+          content is bad or the rule is wrong — and those need opposite fixes,
+          which is exactly why a single agent writing both would have been
+          unable to tell.
+        </p>
+
+        <div class="zero">
+          <div class="figure">0</div>
+          <div class="caption">
+            findings from <code>reviewCv(EXAMPLE_CV)</code><br />
+            0 errors · 0 warnings · 0 tips<br />
+            still 0 with <code>estimatedPages: 1</code>
+          </div>
+        </div>
+
+        <p>
+          The agent's own summary estimated the summary at “~305 chars”. The
+          measured value is <strong>262</strong>, which is 3 lines, not 4 — so
+          the <code>summary.too-long</code> tip does not fire. Had it been 305,
+          the example would have violated advice it was written to demonstrate.
+          This is why an estimate is not a measurement.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Rule surfaces on the shipped example</caption>
+            <thead>
+              <tr>
+                <th scope="col">Property</th>
+                <th scope="col" class="mono">Measured</th>
+                <th scope="col">Rule</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Summary length</td>
+                <td class="mono">262 chars → 3 lines</td>
+                <td><span class="pass">within 3</span></td>
+              </tr>
+              <tr>
+                <td>Bullets</td>
+                <td class="mono">15</td>
+                <td><span class="pass">—</span></td>
+              </tr>
+              <tr>
+                <td>Longest bullet</td>
+                <td class="mono">117 chars</td>
+                <td><span class="pass">under 160</span></td>
+              </tr>
+              <tr>
+                <td>Bullets with no digit</td>
+                <td class="mono">0</td>
+                <td><span class="pass">all quantified</span></td>
+              </tr>
+              <tr>
+                <td>Weak openers</td>
+                <td class="mono">0</td>
+                <td><span class="pass">none</span></td>
+              </tr>
+              <tr>
+                <td>Duplicate bullets</td>
+                <td class="mono">0</td>
+                <td><span class="pass">none</span></td>
+              </tr>
+              <tr>
+                <td>Skill items</td>
+                <td class="mono">13</td>
+                <td><span class="pass">over 5</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 04 -->
+      <section>
+        <div class="rail"><strong>04</strong>Rules</div>
+        <h2>The fourteen ids are the contract</h2>
+        <p>
+          The plan groups rules by intent in prose. Code needs one stable id per
+          condition, because the panel filters on them and the tests assert on
+          them. That expansion is now written into the plan, so the two cannot
+          drift.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>ids, severities, conditions</caption>
+            <thead>
+              <tr>
+                <th scope="col">id</th>
+                <th scope="col" class="mono">sev</th>
+                <th scope="col">Condition</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">contact.missing-name</td>
+                <td><span class="err">error</span></td>
+                <td>name blank after trim</td>
+              </tr>
+              <tr>
+                <td class="mono">contact.missing-email</td>
+                <td><span class="err">error</span></td>
+                <td>no way to reply</td>
+              </tr>
+              <tr>
+                <td class="mono">contact.missing-phone</td>
+                <td><span class="err">error</span></td>
+                <td>second contact route missing</td>
+              </tr>
+              <tr>
+                <td class="mono">experience.missing-start</td>
+                <td><span class="err">error</span></td>
+                <td>start is not <code>YYYY-MM</code></td>
+              </tr>
+              <tr>
+                <td class="mono">experience.missing-end</td>
+                <td><span class="err">error</span></td>
+                <td>not current, end null or invalid</td>
+              </tr>
+              <tr>
+                <td class="mono">experience.reversed-dates</td>
+                <td><span class="err">error</span></td>
+                <td>end precedes start</td>
+              </tr>
+              <tr>
+                <td class="mono">bullet.too-long</td>
+                <td><span class="warn">warning</span></td>
+                <td>over 160 chars, per bullet</td>
+              </tr>
+              <tr>
+                <td class="mono">bullet.no-metric</td>
+                <td><span class="warn">warning</span></td>
+                <td>no digit, per bullet</td>
+              </tr>
+              <tr>
+                <td class="mono">bullet.weak-opener</td>
+                <td><span class="warn">warning</span></td>
+                <td>opens with a passive verb</td>
+              </tr>
+              <tr>
+                <td class="mono">bullet.duplicate</td>
+                <td><span class="warn">warning</span></td>
+                <td>same normalised text, later occurrence</td>
+              </tr>
+              <tr>
+                <td class="mono">skills.too-few</td>
+                <td><span class="warn">warning</span></td>
+                <td>under 5 items across all groups</td>
+              </tr>
+              <tr>
+                <td class="mono">projects.none</td>
+                <td><span class="warn">warning</span></td>
+                <td>no projects listed</td>
+              </tr>
+              <tr>
+                <td class="mono">summary.too-long</td>
+                <td><span class="note">tip</span></td>
+                <td>over 3 lines at 95 chars/line</td>
+              </tr>
+              <tr>
+                <td class="mono">pages.too-many</td>
+                <td><span class="note">tip</span></td>
+                <td>only when a caller measured &gt; 1</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Per-bullet, not per-entry</h3>
+        <p>
+          A role with three bullets where only the middle one is long produces
+          one finding with <code>lineIndex: 1</code> — not “entry 1 has a
+          problem”. The UI needs to focus the offending line, and a message that
+          names the entry makes the user search for it.
+        </p>
+
+        <h3>Messages carry no user text</h3>
+        <p>
+          “Experience entry 2, bullet 1 is longer than 160 characters.” Never
+          the company name or the bullet itself. Findings can reach a tooltip or
+          a log line, and a CV is personal data.
+        </p>
+      </section>
+
+      <!-- 05 -->
+      <section>
+        <div class="rail"><strong>05</strong>Choices</div>
+        <h2>Decisions worth reviewing</h2>
+
+        <div class="decisions">
+          <div class="decision">
+            <b>Ordering</b>
+            <h4>Section → entry → line → id</h4>
+            <p>
+              The final tiebreak is the id, so display order cannot change when
+              a new rule is pushed into the array. The cost is visible and
+              small: an empty CV lists “missing email” before “missing name”.
+              Kept, and pinned with the reason.
+            </p>
+          </div>
+          <div class="decision">
+            <b>Duplicates</b>
+            <h4>One rule across two sections</h4>
+            <p>
+              Normalised by trim, whitespace collapse, lowercase. A bullet
+              copied from experience into a project is reported on the
+              <em>project</em> — the later one is the residue, the earlier is
+              the original.
+            </p>
+          </div>
+          <div class="decision">
+            <b>Empty lines</b>
+            <h4>Typing is not a defect</h4>
+            <p>
+              Whitespace-only bullets are skipped entirely. A half-typed line
+              would otherwise trip the “no digit” rule the instant it exists,
+              which punishes the user for editing.
+            </p>
+          </div>
+          <div class="decision">
+            <b>Pages</b>
+            <h4>Never guessed</h4>
+            <p>
+              <code>pages.too-many</code> fires only when the caller passes a
+              measured <code>estimatedPages</code>. The engine does not infer a
+              page count from text length — Task 5 measures the DOM, because
+              only the DOM knows.
+            </p>
+          </div>
+          <div class="decision">
+            <b>Summary</b>
+            <h4>95 is a heuristic, and says so</h4>
+            <p>
+              Three lines at 95 characters each is a stand-in for a 10.5 pt
+              body line at template width. Documented in the code as a
+              heuristic, not a measurement, so nobody later treats it as one.
+            </p>
+          </div>
+          <div class="decision">
+            <b>Templates later</b>
+            <h4>Section order is <em>not</em> sorted here</h4>
+            <p>
+              Review order is array order. The renderer sorts by date and the
+              academic template reorders sections. If review re-sorted, a
+              finding’s <code>entryIndex</code> would point at the wrong entry.
+            </p>
+          </div>
+        </div>
+
+        <div class="callout">
+          <span class="label">Interface note forwarded to Task 6</span>
+          <p>
+            <code>pages.too-many</code> has no section of its own — the section
+            type has no <em>layouts</em> member — so it ships as
+            <code>section: "summary", field: "layout"</code>. A focus handler
+            that looks up <code>field</code> inside <code>section</code> will
+            find nothing there. Task 6 must special-case <code>"layout"</code>
+            rather than infer a target from the section.
+          </p>
+        </div>
+      </section>
+
+      <!-- 06 -->
+      <section>
+        <div class="rail"><strong>06</strong>Evidence</div>
+        <h2>What was actually run</h2>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Gates, executed by the lead agent</caption>
+            <thead>
+              <tr>
+                <th scope="col">Command</th>
+                <th scope="col">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">npm test</td>
+                <td class="mono">
+                  <span class="pass">834 tests · 127 suites · 0 fail</span>
+                  <br /><span class="note">810 → 834 (+24)</span>
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">
+                  node --import tsx --test tests/cv-review.test.ts
+                </td>
+                <td class="mono"><span class="pass">24 / 24</span></td>
+              </tr>
+              <tr>
+                <td class="mono">reviewCv(EXAMPLE_CV)</td>
+                <td class="mono"><span class="pass">0 findings</span></td>
+              </tr>
+              <tr>
+                <td class="mono">serialize gate round-trip</td>
+                <td class="mono"><span class="pass">ok · deep-equal</span></td>
+              </tr>
+              <tr>
+                <td class="mono">npx tsc --noEmit</td>
+                <td class="mono"><span class="pass">exit 0</span></td>
+              </tr>
+              <tr>
+                <td class="mono">npx prettier --check &lt;3 files&gt;</td>
+                <td class="mono"><span class="pass">all clean</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Mutations — three red, one caught as a no-op</h3>
+        <div class="table-wrap">
+          <table>
+            <caption>
+              Each guard broken on purpose, then restored to a matching sha256
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col">Guard removed</th>
+                <th scope="col">Observed failure</th>
+                <th scope="col">Restored</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Bullet length 160 → 1600</td>
+                <td class="mono">0 !== 1</td>
+                <td><span class="pass">sha match</span></td>
+              </tr>
+              <tr>
+                <td>Weak-opener list emptied</td>
+                <td class="mono">[] vs [0,1,2,3,4,5]</td>
+                <td><span class="pass">sha match</span></td>
+              </tr>
+              <tr>
+                <td>Skill minimum 5 → 0 (lead)</td>
+                <td class="mono">3 failures</td>
+                <td><span class="pass">sha match</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout">
+          <span class="label">The mutation that proved nothing</span>
+          <p>
+            My first attempt replaced <code>totalSkillItems &lt; 5</code>. That
+            string is not in the file — the constant is
+            <code>MIN_SKILL_ITEMS</code>. The replace found nothing, the suite
+            ran green, and green looked like a passing mutation. The anchor
+            check (<code>if (s === b) throw</code>) is what caught it.
+          </p>
+          <p>
+            A mutation whose anchor does not match is a no-op, and a no-op
+            reporting green is worse than no check at all: it manufactures
+            confidence. Every mutation in this record asserts that the edit
+            actually landed before trusting the result.
+          </p>
+        </div>
+      </section>
+
+      <!-- 07 -->
+      <section>
+        <div class="rail"><strong>07</strong>Next</div>
+        <h2>Still to build</h2>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Remaining tasks from the plan</caption>
+            <thead>
+              <tr>
+                <th scope="col" class="mono">#</th>
+                <th scope="col">Task</th>
+                <th scope="col">Visible?</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">3</td>
+                <td>
+                  Template registry, <code>CvDocument</code> renderer,
+                  <code>/cv-builder</code> shell
+                </td>
+                <td><span class="warn">a real page</span></td>
+              </tr>
+              <tr>
+                <td class="mono">4</td>
+                <td>Editor, live preview, autosave</td>
+                <td>editing</td>
+              </tr>
+              <tr>
+                <td class="mono">5</td>
+                <td>Print pipeline — A4/Letter, breaks, no app chrome</td>
+                <td>a printed PDF</td>
+              </tr>
+              <tr>
+                <td class="mono">6</td>
+                <td>Review panel UI with jump-to-field</td>
+                <td>findings</td>
+              </tr>
+              <tr>
+                <td class="mono">7</td>
+                <td>JSON export/import, reset, load example</td>
+                <td>a backup file</td>
+              </tr>
+              <tr>
+                <td class="mono">8</td>
+                <td>Sidebar, metadata, records, feature diagram</td>
+                <td>navigation</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Verify this yourself</h3>
+        <pre><code>npm test
+node --import tsx --test tests/cv-review.test.ts
+
+npx tsx -e 'import { EXAMPLE_CV } from "./config/cv/example";
+import { reviewCv } from "./lib/cv/review";
+console.log(reviewCv(EXAMPLE_CV));'   # []
+
+git status --short   # 3 new files, nothing committed</code></pre>
+
+        <p>
+          Still no screen to look at. The honest reading: the rules exist, the
+          example satisfies them, and the one assertion that spans both files is
+          recorded — but a user cannot see or use any of it until Task 3.
+        </p>
+      </section>
+
+      <footer>
+        <span>LynxDEV · 30-cv-builder · task 02</span>
+        <span>uncommitted — your test, your commit</span>
+      </footer>
+    </main>
+  </body>
+</html>
