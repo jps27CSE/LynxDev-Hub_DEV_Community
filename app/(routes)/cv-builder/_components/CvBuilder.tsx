@@ -792,6 +792,11 @@ export default function CvBuilder() {
            */}
           {writesBlocked && !storageConflict ? <OtherTabNotice /> : null}
           {suggestBackup ? <BackupNudge onDownload={handleExport} /> : null}
+          {/*
+           * Two columns, one scroller. `lg:items-start` is what gives the
+           * preview something to travel within: stretched, its box would equal
+           * the row and `sticky` would have nowhere to move.
+           */}
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)] lg:items-start xl:grid-cols-[minmax(0,1fr)_minmax(0,600px)]">
             <div className="min-w-0 space-y-4">
               <CvReviewPanel

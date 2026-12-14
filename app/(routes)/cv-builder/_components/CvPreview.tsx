@@ -200,7 +200,17 @@ export default function CvPreview({
     <section
       id="cv-preview"
       aria-label="CV preview"
-      className="min-w-0 rounded-xl border border-border/60 bg-muted/20 p-3 sm:p-4 lg:sticky lg:top-20"
+      // Sticks inside the page's own scroll container at `lg` (see the note on
+      // `CvBuilderPage`) rather than inside the app shell, whose `overflow-hidden`
+      // ancestors never scroll and therefore gave `sticky` nothing to stick to.
+      // `top-0` resolves against that scroller's padding box, so the panel keeps
+      // the page's 24px inset while the form scrolls past it. `max-h` + its own
+      // `overflow-y` keep a two-page CV reachable: without it a tall document
+      // would push the panel's bottom below the viewport and the page count with
+      // it. Deliberately no `overscroll-contain` here — a one-page CV leaves this
+      // panel with nothing to scroll, and containing the gesture there would trap
+      // the wheel over a third of the screen.
+      className="min-w-0 scrollbar-thin rounded-xl border border-border/60 bg-muted/20 p-3 sm:p-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
     >
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="text-xs text-muted-foreground">
