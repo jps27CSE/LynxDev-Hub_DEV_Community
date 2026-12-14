@@ -136,6 +136,13 @@ const routes: { pattern: string; method: string; config: RateLimitConfig }[] = [
     method: "POST",
     config: { limit: 10, windowMs: WINDOW_1M },
   },
+  {
+    // CV failure reports (production review M-1). Failures are rare and
+    // deduplicated per page load, so this only bounds a broken client loop.
+    pattern: "/api/cv/telemetry",
+    method: "POST",
+    config: { limit: 20, windowMs: WINDOW_1M },
+  },
 ];
 
 const defaultConfig: RateLimitConfig = { limit: 20, windowMs: WINDOW_1M };

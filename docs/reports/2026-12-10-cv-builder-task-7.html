@@ -1,0 +1,1031 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Build record 30 / Task 7 — JSON export and import</title>
+    <style>
+      :root {
+        --paper: #f3f0e7;
+        --paper-deep: #e7e2d3;
+        --ink: #16150f;
+        --ink-soft: #4a473c;
+        --ink-faint: #837d6d;
+        --rule: rgba(22, 21, 15, 0.22);
+        --rule-soft: rgba(22, 21, 15, 0.1);
+        --signal: #a8330f;
+        --pass: #1d5137;
+        --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo,
+          Consolas, "Liberation Mono", monospace;
+        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+          "Times New Roman", serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--paper);
+      }
+
+      body {
+        margin: 0;
+        color: var(--ink);
+        background-image:
+          linear-gradient(var(--rule-soft) 1px, transparent 1px),
+          linear-gradient(90deg, var(--rule-soft) 1px, transparent 1px);
+        background-size: 100% 28px, 28px 100%;
+        background-position: 0 0;
+        font-family: var(--serif);
+        font-size: 16.5px;
+        line-height: 1.62;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .sheet {
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 44px 40px 96px;
+      }
+
+      .masthead {
+        border-top: 6px solid var(--ink);
+        border-bottom: 1px solid var(--ink);
+        padding: 22px 0 26px;
+      }
+
+      .eyebrow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: baseline;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+
+      .eyebrow .square {
+        width: 9px;
+        height: 9px;
+        background: var(--signal);
+        display: inline-block;
+        transform: translateY(1px);
+      }
+
+      h1 {
+        font-size: clamp(2.3rem, 5.4vw, 3.9rem);
+        line-height: 0.98;
+        letter-spacing: -0.022em;
+        font-weight: 600;
+        margin: 18px 0 10px;
+        text-wrap: balance;
+      }
+
+      h1 .thin {
+        display: block;
+        font-weight: 400;
+        font-style: italic;
+        color: var(--ink-soft);
+        font-size: 0.52em;
+        letter-spacing: -0.01em;
+        margin-top: 10px;
+      }
+
+      .lede {
+        max-width: 62ch;
+        font-size: 1.05rem;
+        margin: 0 0 22px;
+      }
+
+      .meta {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 1px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        margin-top: 24px;
+      }
+
+      .meta div {
+        background: var(--paper);
+        padding: 10px 12px;
+      }
+
+      .meta dt {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin: 0 0 3px;
+      }
+
+      .meta dd {
+        margin: 0;
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--ink);
+        word-break: break-word;
+      }
+
+      section {
+        display: grid;
+        grid-template-columns: 74px minmax(0, 1fr);
+        gap: 0 28px;
+        padding: 40px 0 8px;
+        border-bottom: 1px solid var(--rule);
+      }
+
+      section > * {
+        grid-column: 2;
+      }
+
+      section > .rail {
+        grid-column: 1;
+        grid-row: 1 / span 40;
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        padding-top: 6px;
+      }
+
+      section > .rail strong {
+        display: block;
+        font-family: var(--serif);
+        font-size: 2.9rem;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        font-weight: 400;
+        color: var(--ink);
+        margin-bottom: 8px;
+      }
+
+      h2 {
+        font-size: 1.42rem;
+        line-height: 1.2;
+        letter-spacing: -0.012em;
+        margin: 0 0 14px;
+        font-weight: 600;
+      }
+
+      h3 {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        margin: 30px 0 10px;
+        font-weight: 600;
+      }
+
+      p {
+        margin: 0 0 14px;
+      }
+
+      a {
+        color: var(--signal);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 2px;
+      }
+
+      ul,
+      ol {
+        margin: 0 0 16px;
+        padding-left: 20px;
+      }
+
+      li {
+        margin-bottom: 7px;
+      }
+
+      li::marker {
+        color: var(--ink-faint);
+      }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.86em;
+        background: var(--paper-deep);
+        padding: 1px 5px;
+        border-radius: 2px;
+      }
+
+      pre {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        background: var(--paper-deep);
+        border: 1px solid var(--rule);
+        padding: 16px 18px;
+        overflow-x: auto;
+        margin: 0 0 18px;
+        tab-size: 2;
+      }
+
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: inherit;
+      }
+
+      .callout {
+        border-left: 5px solid var(--signal);
+        background: var(--paper-deep);
+        padding: 16px 20px;
+        margin: 22px 0;
+      }
+
+      .callout .label {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--signal);
+        display: block;
+        margin-bottom: 6px;
+      }
+
+      .callout p:last-child {
+        margin-bottom: 0;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        margin: 0 0 18px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        border-top: 1px solid var(--ink);
+        font-size: 0.92rem;
+      }
+
+      caption {
+        text-align: left;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        padding-bottom: 8px;
+      }
+
+      th {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        text-align: left;
+        font-weight: 600;
+        color: var(--ink-soft);
+        padding: 9px 12px 9px 0;
+        border-bottom: 1px solid var(--ink);
+        vertical-align: bottom;
+      }
+
+      td {
+        padding: 10px 12px 10px 0;
+        border-bottom: 1px solid var(--rule-soft);
+        vertical-align: top;
+      }
+
+      td.mono,
+      th.mono {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .pass,
+      .note,
+      .warn,
+      .err {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .pass {
+        color: var(--pass);
+      }
+
+      .pass::before {
+        content: "▪ ";
+      }
+
+      .note {
+        color: var(--ink-soft);
+      }
+
+      .warn,
+      .err {
+        color: var(--signal);
+      }
+
+      .decisions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 1px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        margin-bottom: 20px;
+      }
+
+      .decision {
+        background: var(--paper);
+        padding: 16px 18px 14px;
+      }
+
+      .decision b {
+        display: block;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--signal);
+        margin-bottom: 6px;
+        font-weight: 600;
+      }
+
+      .decision h4 {
+        font-size: 1.02rem;
+        margin: 0 0 6px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+
+      .decision p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: var(--ink-soft);
+      }
+
+      .zero {
+        display: flex;
+        align-items: baseline;
+        gap: 18px;
+        border-top: 3px double var(--ink);
+        border-bottom: 3px double var(--ink);
+        padding: 18px 4px;
+        margin: 22px 0 24px;
+      }
+
+      .zero .figure {
+        font-family: var(--serif);
+        font-size: clamp(3rem, 9vw, 5.2rem);
+        line-height: 0.85;
+        letter-spacing: -0.05em;
+        font-weight: 400;
+        color: var(--pass);
+      }
+
+      .zero .caption {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        line-height: 1.55;
+        max-width: 34ch;
+      }
+
+      footer {
+        margin-top: 44px;
+        padding-top: 18px;
+        border-top: 6px solid var(--ink);
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+
+      @media (max-width: 720px) {
+        .sheet {
+          padding: 26px 20px 64px;
+        }
+
+        section {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+
+        section > *,
+        section > .rail {
+          grid-column: 1;
+        }
+
+        section > .rail {
+          grid-row: auto;
+          padding: 0 0 8px;
+        }
+
+        section > .rail strong {
+          display: inline;
+          font-size: 1.1rem;
+          margin-right: 8px;
+          font-family: var(--mono);
+        }
+
+        .zero {
+          flex-direction: column;
+          gap: 8px;
+        }
+      }
+
+      @media print {
+        html,
+        body {
+          background: #fff;
+          background-image: none;
+        }
+
+        body {
+          font-size: 11pt;
+        }
+
+        .sheet {
+          max-width: none;
+          padding: 0;
+        }
+
+        section {
+          break-inside: avoid-page;
+        }
+
+        .decision,
+        tr,
+        .callout,
+        .zero {
+          break-inside: avoid;
+        }
+
+        a {
+          color: inherit;
+          text-decoration: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .masthead,
+        section {
+          animation: settle 420ms ease-out both;
+        }
+
+        section:nth-of-type(2) {
+          animation-delay: 40ms;
+        }
+        section:nth-of-type(3) {
+          animation-delay: 70ms;
+        }
+        section:nth-of-type(4) {
+          animation-delay: 100ms;
+        }
+        section:nth-of-type(5) {
+          animation-delay: 130ms;
+        }
+        section:nth-of-type(6) {
+          animation-delay: 160ms;
+        }
+        section:nth-of-type(7) {
+          animation-delay: 190ms;
+        }
+
+        @keyframes settle {
+          from {
+            opacity: 0;
+            transform: translateY(6px);
+          }
+          to {
+            opacity: 1;
+            transform: none;
+          }
+        }
+      }
+    </style>
+  </head>
+  <body>    <main class="sheet">
+      <header class="masthead">
+        <div class="eyebrow">
+          <span class="square"></span>
+          <span>Build record</span>
+          <span>30-cv-builder</span>
+          <span>Task 07 / 08</span>
+          <span>2026-12-10</span>
+          <span>uncommitted</span>
+        </div>
+        <h1>
+          Export and import
+          <span class="thin">one file, and the four decisions it forced</span>
+        </h1>
+        <p class="lede">
+          localStorage is a good place to keep a CV from leaving your browser.
+          It is a terrible place to keep the only copy. Task 7 adds the exit and
+          the entry — and writing the entry meant deciding, four times, what a
+          bad file is allowed to cost.
+        </p>
+        <dl class="meta">
+          <div>
+            <dt>Branch</dt>
+            <dd>feature/cv-builder</dd>
+          </div>
+          <div>
+            <dt>HEAD</dt>
+            <dd>1b95982 + task 7</dd>
+          </div>
+          <div>
+            <dt>Files</dt>
+            <dd>5 source, 2 test</dd>
+          </div>
+          <div>
+            <dt>Tests</dt>
+            <dd>1018 pass / 154 suites</dd>
+          </div>
+          <div>
+            <dt>New deps</dt>
+            <dd>none</dd>
+          </div>
+          <div>
+            <dt>Committed</dt>
+            <dd>no — your test, your commit</dd>
+          </div>
+        </dl>
+      </header>
+
+      <!-- 01 -->
+      <section>
+        <div class="rail"><strong>01</strong>Ship</div>
+        <h2>What landed</h2>
+        <p>
+          Task 4 already gave the editor a confirm dialog in front of both
+          destructive actions, so <em>Clear</em> and <em>Load example</em> were
+          not rebuilt here. What was missing was movement: a way to take the CV
+          out of the browser and put it back.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Files in this slice</caption>
+            <thead>
+              <tr>
+                <th class="mono">path</th>
+                <th>role</th>
+                <th class="mono">state</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">lib/cv/storage.ts</td>
+                <td>
+                  <code>buildCvFileName</code> (pure, local-dated, diacritics
+                  folded), <code>CV_PAPER_KEY</code> with
+                  <code>loadPaperSize</code>/<code>savePaperSize</code>, and
+                  <code>writeRaw</code> &rarr; <code>writeAt</code> so a write
+                  cannot land in the wrong key.
+                </td>
+                <td class="mono">touched</td>
+              </tr>
+              <tr>
+                <td class="mono">lib/cv/serialize.ts</td>
+                <td>
+                  <code>updatedAt</code> normalised instead of rejected; import
+                  errors capped at three fields; the size message now says
+                  <em>256 KB</em>, not <code>262144</code> characters.
+                </td>
+                <td class="mono">touched</td>
+              </tr>
+              <tr>
+                <td class="mono">…/_components/CvBuilder.tsx</td>
+                <td>
+                  Export (Blob &rarr; anchor), import (size pre-check &rarr;
+                  <code>importCvJson</code> &rarr; confirm &rarr;
+                  <code>handleChange</code>), paper preference restored on
+                  mount and written on change.
+                </td>
+                <td class="mono">touched</td>
+              </tr>
+              <tr>
+                <td class="mono">…/_components/CvToolbar.tsx</td>
+                <td>
+                  <em>Download JSON</em> and <em>Import JSON</em>, the hidden
+                  file input it owns the handle to, and a controlled confirm
+                  dialog that receives a file <em>name</em>, never a CV.
+                </td>
+                <td class="mono">touched</td>
+              </tr>
+              <tr>
+                <td class="mono">app/(routes)/cv-builder/page.tsx</td>
+                <td>
+                  One sentence: the backup is downloadable and loadable later,
+                  here or on another device.
+                </td>
+                <td class="mono">touched</td>
+              </tr>
+              <tr>
+                <td class="mono">tests/cv-storage.test.ts</td>
+                <td>
+                  +14: round trip, refused import leaves storage byte-identical,
+                  file naming (four cases), paper preference (four cases).
+                </td>
+                <td class="mono">39 total</td>
+              </tr>
+              <tr>
+                <td class="mono">tests/cv-serialize.test.ts</td>
+                <td>
+                  +2: a malformed <code>updatedAt</code> costs nothing; a
+                  payload failing many fields names three and counts the rest.
+                </td>
+                <td class="mono">36 total</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          The split of work was deliberate: the four library invariants are
+          mine (they are the ones that must survive a refactor), the UI is an
+          agent's, and I mutation-tested all four of mine independently rather
+          than trusting the report. That is where the fourth one came from —
+          see §03.
+        </p>
+      </section>
+
+      <!-- 02 -->
+      <section>
+        <div class="rail"><strong>02</strong>Rulings</div>
+        <h2>Four decisions, one of them against the review</h2>
+
+        <div class="decisions">
+          <div class="decision">
+            <b>updatedAt</b>
+            <p>
+              <code>S3</code> said validate the timestamp. I normalised it
+              instead, because validating it would delete valid CVs.
+            </p>
+          </div>
+          <div class="decision">
+            <b>paper key</b>
+            <p>
+              Its own key, outside the envelope. A page size is a preference,
+              not a document field.
+            </p>
+          </div>
+          <div class="decision">
+            <b>issue cap</b>
+            <p>
+              Three fields, then <code>(+N more)</code>. The message is read by
+              a person choosing a file.
+            </p>
+          </div>
+          <div class="decision">
+            <b>one write path</b>
+            <p>
+              Import goes through <code>handleChange</code>, so it inherits the
+              gate, the debounce and the conflict pause.
+            </p>
+          </div>
+        </div>
+
+        <h3>1 · A malformed timestamp must not cost you the CV</h3>
+        <p>
+          The <code>updatedAt</code> field is write-only today: the parser
+          returns it, and nothing reads it. Putting
+          <code>z.string().datetime()</code> on it would turn a payload with a
+          fine CV and a bad stamp into <code>recovered</code> — which
+          <em>clears the key</em>. So a hand-edited file, or a build whose clock
+          produced an odd format, could delete a CV over a field no screen
+          displays.
+        </p>
+        <p>
+          It is now normalised: a well-formed timestamp passes through verbatim
+          (no <code>Date</code>, so no timezone shift), anything else becomes
+          <code>null</code>. A future &ldquo;last edited&rdquo; line gets a
+          usable value or an honest unknown, and nobody loses data. Two tests
+          pin it, and one of them <strong>fails the moment someone adds the
+          validation the review asked for</strong> — which is the point: the
+          next person to have that idea is told why not, by the suite.
+        </p>
+
+        <h3>2 · Paper size is not part of the CV</h3>
+        <p>
+          Inside the envelope it needs a version bump, which re-arms the
+          <code>unsupported</code> conflict path we added last round; and an
+          export made on Letter would impose a page size on whoever opened it.
+          It lives under <code>lynxdev:cv:paper:v1</code> instead. An
+          unrecognised stored value falls back to A4 <em>without rewriting the
+          key</em>, so an older build reading a newer build&rsquo;s choice
+          destroys nothing — the same rule as the CV conflict, one field down.
+        </p>
+
+        <h3>3 · The error message is a sentence, not a transcript</h3>
+        <p>
+          <code>{"contact":{}}</code> fails fourteen checks. That message goes
+          into a toast, and fourteen clauses is a wall of text on a phone that
+          buries the one thing to fix first. It now names three and says
+          <code>(+11 more)</code>. The count is the honest part: three listed
+          problems do not mean three problems.
+        </p>
+
+        <h3>4 · The byte pre-check is an early refusal, not a gate</h3>
+        <p>
+          Import checks <code>file.size &gt; MAX_PAYLOAD_CHARS</code> before
+          reading, and it can never be the security boundary: bytes are not
+          characters. UTF-8 never uses fewer bytes than code units, so the check
+          cannot let an over-limit payload through — but it can refuse a
+          multi-byte file the parser would have accepted.
+          <code>importCvJson</code> remains the gate. Both facts are written in
+          the code because the two limits look interchangeable and are not.
+        </p>
+      </section>
+
+      <!-- 03 -->
+      <section>
+        <div class="rail"><strong>03</strong>Defect</div>
+        <h2>The bug I wrote, and the test that caught it first</h2>
+        <p>
+          While adding the paper preference I reused the storage module&rsquo;s
+          private write helper. It looked like this:
+        </p>
+        <pre><code>function writeRaw(storage: StorageLike, value: string): void
+                                        ^^^^^
+              the key was implied, because there was only ever one</code></pre>
+        <p>
+          I called it the way a new feature naturally would:
+          <code>writeRaw(storage, CV_PAPER_KEY, paperSize)</code>. JavaScript
+          ignores the extra argument. The paper key became the
+          <em>value</em>, written into the CV slot.
+        </p>
+
+        <div class="callout">
+          <span class="label">What the user would have seen</span>
+          <p>
+            Pick &ldquo;US Letter&rdquo; once. The CV key now holds the literal
+            string <code>lynxdev:cv:paper:v1</code>. Next reload:
+            <code>loadCv</code> fails to parse it, reports
+            <code>recovered</code>, and <strong>clears the key</strong> — with a
+            toast saying the stored CV was damaged. A preference toggle would
+            have destroyed the document and blamed the user&rsquo;s data.
+          </p>
+        </div>
+
+        <p>
+          The test in the same commit asserts that after
+          <code>savePaperSize("letter")</code> the paper key holds
+          <code>"letter"</code> and <strong>the CV key is still empty</strong>.
+          It failed on the first run — which is how the bug was found, not how
+          it was confirmed. The fix is a signature:
+          <code>writeAt(storage, key, value)</code>, and every caller names its
+          key. The mutation that reintroduces the old behaviour (§05) still goes
+          red, so the test guards the fix rather than the memory of it.
+        </p>
+      </section>
+
+      <!-- 04 -->
+      <section>
+        <div class="rail"><strong>04</strong>Details</div>
+        <h2>Two small things that are not cosmetic</h2>
+
+        <h3>1 · The object URL is revoked after a second, not immediately</h3>
+        <p>
+          The brief I wrote said revoke in <code>finally</code>, and the agent
+          followed it — flagging, correctly, that Chrome resolves a blob URL at
+          <code>click()</code> while Firefox may not. A synchronous revoke can
+          silently cancel the download in some browsers, and &ldquo;the button
+          does nothing&rdquo; is a support ticket with no stack trace. One
+          second is invisible to a person and keeps a few kilobytes alive
+          briefly. The trade is deliberate: a delayed revoke is slightly less
+          tidy and considerably less likely to eat a file.
+        </p>
+
+        <h3>2 · A tooltip on a disabled button is text nobody can read</h3>
+        <p>
+          Import is disabled while a newer-version CV occupies storage, because
+          a file loaded in that state could not be saved. The first version put
+          that explanation in the button&rsquo;s <code>title</code> — where no
+          browser will show it, since disabled controls receive no hover events.
+          The explanation now lives in the visible conflict notice above the
+          editor, in a second paragraph that also tells the user what to do
+          instead: clear, or import after clearing.
+        </p>
+      </section>
+
+      <!-- 05 -->
+      <section>
+        <div class="rail"><strong>05</strong>Evidence</div>
+        <h2>What was actually run</h2>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Gates, last run before hand-off</caption>
+            <thead>
+              <tr>
+                <th class="mono">command</th>
+                <th>result</th>
+                <th class="mono">status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">npm test</td>
+                <td>1018 pass, 0 fail, 154 suites, 7.2 s</td>
+                <td class="mono"><span class="pass">green</span></td>
+              </tr>
+              <tr>
+                <td class="mono">npx tsc --noEmit</td>
+                <td>exit 0</td>
+                <td class="mono"><span class="pass">green</span></td>
+              </tr>
+              <tr>
+                <td class="mono">npm run build</td>
+                <td>/cv-builder still prerendered (<code>○</code>, 1h / 1y)</td>
+                <td class="mono"><span class="pass">green</span></td>
+              </tr>
+              <tr>
+                <td class="mono">prettier --check</td>
+                <td>all seven touched files</td>
+                <td class="mono"><span class="pass">green</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Mutations, each run by me and restored byte-identically</caption>
+            <thead>
+              <tr>
+                <th class="mono">file</th>
+                <th>deliberate break</th>
+                <th>test that went red</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">serialize.ts</td>
+                <td><code>isIsoTimestamp</code> &rarr; <code>return true</code></td>
+                <td>
+                  <em>a malformed updatedAt is normalised to null instead of
+                  costing the CV</em>
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">storage.ts</td>
+                <td>
+                  paper written into <code>CV_STORAGE_KEY</code> (the old
+                  single-key behaviour)
+                </td>
+                <td>
+                  <em>paper size round-trips through its own key, never the CV
+                  key</em>
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">storage.ts</td>
+                <td>
+                  file dated with <code>toISOString().slice(0, 10)</code>
+                </td>
+                <td>
+                  <em>buildCvFileName dates the file in the local calendar, not
+                  UTC</em> — red under
+                  <code>TZ=America/Los_Angeles</code>, <strong>green under
+                  <code>TZ=UTC</code></strong>, measured both ways
+                </td>
+              </tr>
+              <tr>
+                <td class="mono">serialize.ts</td>
+                <td><code>MAX_REPORTED_ISSUES</code> 3 &rarr; 100</td>
+                <td>
+                  <em>a payload failing many fields names three, then counts the
+                  rest</em>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p>
+          The third one is worth a second look: the UTC mutation produces an
+          identical file name for most of the day and only differs when local
+          time and UTC fall on different dates. A date-formatting test that
+          passes in UTC has measured nothing about the bug it claims to catch.
+        </p>
+      </section>
+
+      <!-- 06 -->
+      <section>
+        <div class="rail"><strong>06</strong>Gaps</div>
+        <h2>What green does not cover</h2>
+        <p>
+          There is no DOM renderer in this repo, so <code>node:test</code>
+          cannot click. Everything below is unverified by the suite and is
+          exactly what your manual pass is for:
+        </p>
+        <ul>
+          <li>the download firing at all, and landing with the expected name;</li>
+          <li>
+            the file picker, its <code>accept</code> filter, and
+            <strong>re-picking the same file</strong> (the input&rsquo;s value is
+            reset for this; unexercised);
+          </li>
+          <li>
+            the confirm dialog: focus trap, Escape, and the
+            &ldquo;Download current CV&rdquo; button that closes without
+            importing;
+          </li>
+          <li>
+            an import actually persisting through autosave and surviving reload;
+          </li>
+          <li>the paper choice surviving reload;</li>
+          <li>
+            the now four-button row at 375&nbsp;px and in dark mode (it wraps; not
+            measured).
+          </li>
+        </ul>
+        <p>
+          One thing the suite <em>does</em> assert, because it is the failure
+          that matters: after a refused import, the stored value is
+          byte-identical. A bad file cannot cost you the CV you already had.
+        </p>
+      </section>
+
+      <!-- 07 -->
+      <section>
+        <div class="rail"><strong>07</strong>Gate</div>
+        <h2>Your manual gate</h2>
+        <pre><code>npm run dev   →  sign in  →  /cv-builder</code></pre>
+        <ol>
+          <li>
+            Header reads as a working tool and mentions the JSON backup.
+          </li>
+          <li>
+            Edit something, click <strong>Download JSON</strong>. Expect
+            <code>cv-&lt;your-name&gt;-2026-12-10.json</code>. Open it:
+            <code>version: 1</code>, <code>updatedAt</code>, <code>data</code>,
+            nothing else.
+          </li>
+          <li>
+            Switch paper to <strong>US Letter</strong>, reload: still Letter.
+            DevTools &rarr; Application &rarr; Local Storage shows
+            <code>lynxdev:cv:paper:v1</code> <em>and</em> a still-intact
+            <code>lynxdev:cv:v1</code>.
+          </li>
+          <li>
+            <strong>Clear</strong> (confirm) &rarr; empty editor. Click
+            <strong>Import JSON</strong>, pick the file you just downloaded.
+            The dialog names it. &ldquo;Keep my CV&rdquo; leaves you empty.
+            Import again &rarr; &ldquo;Replace my CV&rdquo; &rarr; the CV is
+            back; reload and it is still there.
+          </li>
+          <li>
+            <strong>Same file twice.</strong> Import the file, then immediately
+            import the same file again without touching the picker. The dialog
+            must open both times — that is the input-reset fix.
+          </li>
+          <li>
+            <strong>Bad file.</strong>
+            <code>echo '{"contact":{}}' &gt; /tmp/bad.json</code>, import it:
+            toast names three fields and ends with
+            <code>(+11 more)</code>; your CV is untouched.
+          </li>
+          <li>
+            <strong>Oversized file.</strong>
+            <code>python3 -c "print('{\"x\":\"' + 'a'*300000 + '\"}')" &gt; /tmp/big.json</code>
+            &rarr; &ldquo;That file is too large / The limit is 256 KB.&rdquo; No
+            wait, no read.
+          </li>
+          <li>
+            <strong>Paused import.</strong> Set
+            <code>lynxdev:cv:v1</code> to
+            <code>{"version":99,"updatedAt":"2030-01-01T00:00:00.000Z","data":{}}</code>
+            and reload. Import is greyed out and the notice <em>says why in
+            visible text</em> — no tooltip hunting.
+          </li>
+        </ol>
+        <p>
+          One judgement call to look at while you are there: the import dialog
+          has three buttons, the first being &ldquo;Download current CV&rdquo;
+          (it exports what is on screen, then cancels). It is the escape hatch
+          for someone who arrived with a file in hand and no backup — but three
+          buttons in one dialog is more than usual. If it reads as clutter, say
+          so and I will drop it to two.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

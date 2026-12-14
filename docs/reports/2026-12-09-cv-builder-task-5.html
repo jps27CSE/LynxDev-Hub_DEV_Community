@@ -1,0 +1,962 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Build record 30 / Task 5 — CV print pipeline</title>
+    <style>
+      :root {
+        --paper: #f3f0e7;
+        --paper-deep: #e7e2d3;
+        --ink: #16150f;
+        --ink-soft: #4a473c;
+        --ink-faint: #837d6d;
+        --rule: rgba(22, 21, 15, 0.22);
+        --rule-soft: rgba(22, 21, 15, 0.1);
+        --signal: #a8330f;
+        --pass: #1d5137;
+        --mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Menlo,
+          Consolas, "Liberation Mono", monospace;
+        --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+          "Times New Roman", serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        background: var(--paper);
+      }
+
+      body {
+        margin: 0;
+        color: var(--ink);
+        background-image:
+          linear-gradient(var(--rule-soft) 1px, transparent 1px),
+          linear-gradient(90deg, var(--rule-soft) 1px, transparent 1px);
+        background-size: 100% 28px, 28px 100%;
+        background-position: 0 0;
+        font-family: var(--serif);
+        font-size: 16.5px;
+        line-height: 1.62;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .sheet {
+        max-width: 1060px;
+        margin: 0 auto;
+        padding: 44px 40px 96px;
+      }
+
+      .masthead {
+        border-top: 6px solid var(--ink);
+        border-bottom: 1px solid var(--ink);
+        padding: 22px 0 26px;
+      }
+
+      .eyebrow {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+        align-items: baseline;
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+      }
+
+      .eyebrow .square {
+        width: 9px;
+        height: 9px;
+        background: var(--signal);
+        display: inline-block;
+        transform: translateY(1px);
+      }
+
+      h1 {
+        font-size: clamp(2.3rem, 5.4vw, 3.9rem);
+        line-height: 0.98;
+        letter-spacing: -0.022em;
+        font-weight: 600;
+        margin: 18px 0 10px;
+        text-wrap: balance;
+      }
+
+      h1 .thin {
+        display: block;
+        font-weight: 400;
+        font-style: italic;
+        color: var(--ink-soft);
+        font-size: 0.52em;
+        letter-spacing: -0.01em;
+        margin-top: 10px;
+      }
+
+      .lede {
+        max-width: 62ch;
+        font-size: 1.05rem;
+        margin: 0 0 22px;
+      }
+
+      .meta {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+        gap: 1px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        margin-top: 24px;
+      }
+
+      .meta div {
+        background: var(--paper);
+        padding: 10px 12px;
+      }
+
+      .meta dt {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin: 0 0 3px;
+      }
+
+      .meta dd {
+        margin: 0;
+        font-family: var(--mono);
+        font-size: 13px;
+        color: var(--ink);
+        word-break: break-word;
+      }
+
+      section {
+        display: grid;
+        grid-template-columns: 74px minmax(0, 1fr);
+        gap: 0 28px;
+        padding: 40px 0 8px;
+        border-bottom: 1px solid var(--rule);
+      }
+
+      section > * {
+        grid-column: 2;
+      }
+
+      section > .rail {
+        grid-column: 1;
+        grid-row: 1 / span 40;
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        padding-top: 6px;
+      }
+
+      section > .rail strong {
+        display: block;
+        font-family: var(--serif);
+        font-size: 2.9rem;
+        line-height: 1;
+        letter-spacing: -0.04em;
+        font-weight: 400;
+        color: var(--ink);
+        margin-bottom: 8px;
+      }
+
+      h2 {
+        font-size: 1.42rem;
+        line-height: 1.2;
+        letter-spacing: -0.012em;
+        margin: 0 0 14px;
+        font-weight: 600;
+      }
+
+      h3 {
+        font-family: var(--mono);
+        font-size: 11.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        margin: 30px 0 10px;
+        font-weight: 600;
+      }
+
+      p {
+        margin: 0 0 14px;
+      }
+
+      a {
+        color: var(--signal);
+        text-decoration-thickness: 1px;
+        text-underline-offset: 2px;
+      }
+
+      ul,
+      ol {
+        margin: 0 0 16px;
+        padding-left: 20px;
+      }
+
+      li {
+        margin-bottom: 7px;
+      }
+
+      li::marker {
+        color: var(--ink-faint);
+      }
+
+      code {
+        font-family: var(--mono);
+        font-size: 0.86em;
+        background: var(--paper-deep);
+        padding: 1px 5px;
+        border-radius: 2px;
+      }
+
+      pre {
+        font-family: var(--mono);
+        font-size: 12.5px;
+        line-height: 1.55;
+        background: var(--paper-deep);
+        border: 1px solid var(--rule);
+        padding: 16px 18px;
+        overflow-x: auto;
+        margin: 0 0 18px;
+        tab-size: 2;
+      }
+
+      pre code {
+        background: none;
+        padding: 0;
+        font-size: inherit;
+      }
+
+      .callout {
+        border-left: 5px solid var(--signal);
+        background: var(--paper-deep);
+        padding: 16px 20px;
+        margin: 22px 0;
+      }
+
+      .callout .label {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+        color: var(--signal);
+        display: block;
+        margin-bottom: 6px;
+      }
+
+      .callout p:last-child {
+        margin-bottom: 0;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        margin: 0 0 18px;
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        border-top: 1px solid var(--ink);
+        font-size: 0.92rem;
+      }
+
+      caption {
+        text-align: left;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        padding-bottom: 8px;
+      }
+
+      th {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        text-align: left;
+        font-weight: 600;
+        color: var(--ink-soft);
+        padding: 9px 12px 9px 0;
+        border-bottom: 1px solid var(--ink);
+        vertical-align: bottom;
+      }
+
+      td {
+        padding: 10px 12px 10px 0;
+        border-bottom: 1px solid var(--rule-soft);
+        vertical-align: top;
+      }
+
+      td.mono,
+      th.mono {
+        font-family: var(--mono);
+        font-size: 12px;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 1px solid var(--rule);
+      }
+
+      .pass,
+      .note,
+      .warn,
+      .err {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .pass {
+        color: var(--pass);
+      }
+
+      .pass::before {
+        content: "▪ ";
+      }
+
+      .note {
+        color: var(--ink-soft);
+      }
+
+      .warn,
+      .err {
+        color: var(--signal);
+      }
+
+      .decisions {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 1px;
+        background: var(--rule);
+        border: 1px solid var(--rule);
+        margin-bottom: 20px;
+      }
+
+      .decision {
+        background: var(--paper);
+        padding: 16px 18px 14px;
+      }
+
+      .decision b {
+        display: block;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--signal);
+        margin-bottom: 6px;
+        font-weight: 600;
+      }
+
+      .decision h4 {
+        font-size: 1.02rem;
+        margin: 0 0 6px;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+
+      .decision p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: var(--ink-soft);
+      }
+
+      .zero {
+        display: flex;
+        align-items: baseline;
+        gap: 18px;
+        border-top: 3px double var(--ink);
+        border-bottom: 3px double var(--ink);
+        padding: 18px 4px;
+        margin: 22px 0 24px;
+      }
+
+      .zero .figure {
+        font-family: var(--serif);
+        font-size: clamp(3rem, 9vw, 5.2rem);
+        line-height: 0.85;
+        letter-spacing: -0.05em;
+        font-weight: 400;
+        color: var(--pass);
+      }
+
+      .zero .caption {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        line-height: 1.55;
+        max-width: 34ch;
+      }
+
+      footer {
+        margin-top: 44px;
+        padding-top: 18px;
+        border-top: 6px solid var(--ink);
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        display: flex;
+        justify-content: space-between;
+        gap: 20px;
+        flex-wrap: wrap;
+      }
+
+      @media (max-width: 720px) {
+        .sheet {
+          padding: 26px 20px 64px;
+        }
+
+        section {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+
+        section > *,
+        section > .rail {
+          grid-column: 1;
+        }
+
+        section > .rail {
+          grid-row: auto;
+          padding: 0 0 8px;
+        }
+
+        section > .rail strong {
+          display: inline;
+          font-size: 1.1rem;
+          margin-right: 8px;
+          font-family: var(--mono);
+        }
+
+        .zero {
+          flex-direction: column;
+          gap: 8px;
+        }
+      }
+
+      @media print {
+        html,
+        body {
+          background: #fff;
+          background-image: none;
+        }
+
+        body {
+          font-size: 11pt;
+        }
+
+        .sheet {
+          max-width: none;
+          padding: 0;
+        }
+
+        section {
+          break-inside: avoid-page;
+        }
+
+        .decision,
+        tr,
+        .callout,
+        .zero {
+          break-inside: avoid;
+        }
+
+        a {
+          color: inherit;
+          text-decoration: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: no-preference) {
+        .masthead,
+        section {
+          animation: settle 420ms ease-out both;
+        }
+
+        section:nth-of-type(2) {
+          animation-delay: 40ms;
+        }
+        section:nth-of-type(3) {
+          animation-delay: 70ms;
+        }
+        section:nth-of-type(4) {
+          animation-delay: 100ms;
+        }
+        section:nth-of-type(5) {
+          animation-delay: 130ms;
+        }
+        section:nth-of-type(6) {
+          animation-delay: 160ms;
+        }
+        section:nth-of-type(7) {
+          animation-delay: 190ms;
+        }
+
+        @keyframes settle {
+          from {
+            opacity: 0;
+            transform: translateY(6px);
+          }
+          to {
+            opacity: 1;
+            transform: none;
+          }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="sheet">
+      <header class="masthead">
+        <div class="eyebrow">
+          <span class="square"></span>
+          <span>Build record</span>
+          <span>30-cv-builder</span>
+          <span>Task 05 / 08</span>
+          <span>2026-12-09</span>
+          <span>uncommitted</span>
+        </div>
+        <h1>
+          Print pipeline
+          <span class="thin">one document, two surfaces, zero PDF libraries</span>
+        </h1>
+        <p class="lede">
+          The CV now prints. Not as a screenshot of a web page — as the same
+          <code>CvDocument</code> React renders, portalled out of the app shell,
+          paginated by the browser’s own print engine, so the text an ATS reads
+          is the text you typed.
+        </p>
+        <dl class="meta">
+          <div>
+            <dt>Branch</dt>
+            <dd>feature/cv-builder</dd>
+          </div>
+          <div>
+            <dt>HEAD</dt>
+            <dd>e436743 + this slice</dd>
+          </div>
+          <div>
+            <dt>Files</dt>
+            <dd>7 touched, 2 new</dd>
+          </div>
+          <div>
+            <dt>Tests</dt>
+            <dd>982 pass / 154 suites</dd>
+          </div>
+          <div>
+            <dt>New deps</dt>
+            <dd>none</dd>
+          </div>
+          <div>
+            <dt>Committed</dt>
+            <dd>no — your test, your commit</dd>
+          </div>
+        </dl>
+      </header>
+
+      <!-- 01 -->
+      <section>
+        <div class="rail"><strong>01</strong>Ship</div>
+        <h2>What landed</h2>
+        <p>
+          Task 5 was split into a pure half and a DOM half, because only one of
+          them can be tested without a browser. <strong>5A</strong> owns the page
+          arithmetic and the paper table; <strong>5B</strong> owns the preview,
+          the portal, the toolbar and the print stylesheet.
+        </p>
+
+        <div class="table-wrap">
+          <table>
+            <caption>Files in this slice</caption>
+            <thead>
+              <tr>
+                <th class="mono">path</th>
+                <th>role</th>
+                <th class="mono">state</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">lib/cv/pages.ts</td>
+                <td>
+                  Paper table (A4 210×297, Letter 215.9×279.4), mm↔px,
+                  <code>estimatePageCount</code>, <code>formatPageEstimate</code>,
+                  <code>buildPrintPageRule</code>. Zero imports — safe in a
+                  client bundle and in <code>node:test</code>.
+                </td>
+                <td class="mono">new (5A + 5B)</td>
+              </tr>
+              <tr>
+                <td class="mono">tests/cv-pages.test.ts</td>
+                <td>
+                  38 tests / 10 suites. Pins the paper constants, the formula,
+                  every degenerate input, and the <code>@page</code> keyword per
+                  paper.
+                </td>
+                <td class="mono">new (5A + 5B)</td>
+              </tr>
+              <tr>
+                <td class="mono">components/cv/CvDocument.tsx</td>
+                <td>
+                  Optional <code>paperSize</code> prop; the inline
+                  <code>width</code>/<code>minHeight</code> now come from the
+                  paper table instead of the literals <code>210mm</code> /
+                  <code>297mm</code>.
+                </td>
+                <td class="mono">modified</td>
+              </tr>
+              <tr>
+                <td class="mono">…/cv-builder/_components/CvPreview.tsx</td>
+                <td>
+                  Preview card extracted from <code>CvBuilder</code>. Measures
+                  the rendered document with a <code>ResizeObserver</code>, shows
+                  an <em>estimated</em> page count.
+                </td>
+                <td class="mono">new</td>
+              </tr>
+              <tr>
+                <td class="mono">…/cv-builder/_components/PrintPortal.tsx</td>
+                <td>
+                  Body-level <code>#cv-print-root</code>, a second
+                  <code>CvDocument</code> inside it, and the per-paper
+                  <code>@page</code> rule in <code>document.head</code>.
+                </td>
+                <td class="mono">new</td>
+              </tr>
+              <tr>
+                <td class="mono">…/cv-builder/_components/CvToolbar.tsx</td>
+                <td>
+                  Paper-size toggle and the <strong>Print / Save as PDF</strong>
+                  button. Still presentational — no CV state lives here.
+                </td>
+                <td class="mono">modified</td>
+              </tr>
+              <tr>
+                <td class="mono">…/cv-builder/_components/CvBuilder.tsx</td>
+                <td>
+                  <code>paperSize</code> state, renders <code>CvPreview</code> +
+                  <code>PrintPortal</code>. Autosave, hydration and the
+                  <code>isCvSavable</code> write gate untouched.
+                </td>
+                <td class="mono">modified</td>
+              </tr>
+              <tr>
+                <td class="mono">app/globals.css</td>
+                <td>
+                  The <code>@media print</code> block: hide everything except the
+                  print root, reset the page box, keep entries and headings
+                  whole.
+                </td>
+                <td class="mono">modified</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout">
+          <span class="label">Why not a PDF library</span>
+          <p>
+            <code>jsPDF</code> would have meant re-implementing the layout in a
+            second renderer; <code>html2canvas</code> would have rasterised the
+            page into an image — unselectable, unparseable by an ATS, and a
+            few hundred kilobytes of dependency. The browser already has a
+            paginating print engine and a PDF writer behind “Save as PDF”. The
+            job was to give it one clean element to print, not to replace it.
+          </p>
+        </div>
+      </section>
+
+      <!-- 02 -->
+      <section>
+        <div class="rail"><strong>02</strong>Contract</div>
+        <h2>What the estimate actually measures</h2>
+        <p>
+          An estimate is only useful if its input is unambiguous, so the
+          boundary is explicit: the caller passes the <em>full rendered document
+          box height including the template’s own padding</em> — exactly
+          <code>getBoundingClientRect().height</code> of the
+          <code>.cv-document</code> element — plus <code>marginMm</code> and the
+          paper size.
+        </p>
+        <pre><code>documentMm  = documentHeightPx × (25.4 / 96)
+contentMm   = max(0, documentMm − 2 × marginMm)      // padding counted once
+printableMm = paperHeightMm − 2 × marginMm
+pageCount   = max(1, ceil((contentMm − 0.5) / printableMm))</code></pre>
+        <p>
+          The <code>0.5 mm</code> tolerance is measured, not decorative: a DOM
+          cannot return 297 mm exactly (<code>1122.52 px</code> →
+          <code>297.0007 mm</code>; <code>scrollHeight</code> rounds to
+          <code>297.13 mm</code>). Without it, every exactly-one-page CV would
+          report two pages forever. Both sides are pinned — 297.4 mm is 1 page,
+          298 mm is 2.
+        </p>
+        <p>
+          Degenerate input (0, negative, <code>NaN</code>, <code>Infinity</code>,
+          a margin wider than half the page) returns a one-page estimate with
+          <code>measured: false</code> and never throws. That flag is what lets
+          the preview show <code>Estimating…</code> on first paint instead of a
+          confident, wrong “1 page”.
+        </p>
+
+        <h3>The two page rules</h3>
+        <pre><code>a4     →  @page { size: A4 portrait; margin: 0; }
+letter →  @page { size: letter portrait; margin: 0; }</code></pre>
+        <p>
+          <code>margin: 0</code> is load-bearing. The document renders its own
+          margins as padding (<code>tokens.marginMm</code>); a non-zero browser
+          page margin would double them and push content off the sheet.
+        </p>
+      </section>
+
+      <!-- 03 -->
+      <section>
+        <div class="rail"><strong>03</strong>Design</div>
+        <h2>Four decisions that were not obvious</h2>
+
+        <h3>1 · The isolation is scoped, not global</h3>
+        <p>
+          The obvious rule is <code>body &gt; *:not(#cv-print-root) { display:
+          none }</code>. That rule is also a site-wide regression: on any other
+          route there is no <code>#cv-print-root</code>, so it hides the entire
+          application and every page prints blank. It would pass
+          <code>tsc</code>, the test suite and the build, and be discovered by a
+          user printing an invoice.
+        </p>
+        <pre><code>@media print {
+  html.cv-printing body &gt; *:not(#cv-print-root) { display: none !important; }
+}</code></pre>
+        <p>
+          <code>html.cv-printing</code> is added by <code>PrintPortal</code> on
+          mount and removed on unmount. It exists only while the builder is on
+          screen, so Ctrl+P on <code>/</code>, <code>/blog</code> or
+          <code>/courses</code> prints exactly what it printed yesterday.
+          <code>:has(#cv-print-root)</code> would also have worked; a class is
+          chosen because it fails visibly in review rather than silently in an
+          engine that does not support the selector.
+        </p>
+
+        <h3>2 · <code>@page</code> is injected, not declared</h3>
+        <p>
+          <code>@page</code> cannot be switched by a class — it is not inside the
+          element tree. <code>PrintPortal</code> owns a
+          <code>&lt;style id="cv-print-page"&gt;</code> in
+          <code>document.head</code> and rewrites its text when the paper
+          changes. Keeping the mapping in <code>lib/cv/pages.ts</code> means the
+          one bug that matters here — a Letter print silently emitting
+          <code>A4</code> — fails a unit test instead of shipping.
+        </p>
+
+        <h3>3 · The print copy overrides <code>min-height</code></h3>
+        <p>
+          The on-screen document declares <code>min-height: 297mm</code> inline
+          so a short CV still looks like a sheet of paper. In print that exact
+          value is the classic trailing-blank-page bug: the box is 297 mm tall on
+          a 297 mm page, and any sub-pixel overflow spills onto page two. The
+          print rule therefore sets <code>min-height: 0 !important</code> and
+          <code>width: 100% !important</code>, so the document fills the
+          <code>@page</code> box instead of arguing with it.
+        </p>
+
+        <h3>4 · Backgrounds print, or the accent rule disappears</h3>
+        <p>
+          The template’s accent rule is a coloured <code>div</code>, and Chrome
+          drops background colours by default to save ink. Without
+          <code>print-color-adjust: exact</code>, three of the four templates
+          print with a rule that is not there — a visual difference between the
+          preview and the PDF that no test can catch.
+        </p>
+      </section>
+
+      <!-- 04 -->
+      <section>
+        <div class="rail"><strong>04</strong>Wiring</div>
+        <h2>The print surface, end to end</h2>
+        <pre><code>CvBuilder  (client, single writer)
+├── state: data · templateId · paperSize
+├── CvToolbar   → Print / Save as PDF  → window.print()
+├── CvPreview   → CvDocument (on screen) → ResizeObserver → estimatePageCount
+└── PrintPortal → createPortal( CvDocument ) → #cv-print-root on document.body
+                → &lt;style id="cv-print-page"&gt; in document.head
+                → html.cv-printing  (scopes @media print)</code></pre>
+        <p>
+          Because the portal is always mounted while the builder is open, the
+          toolbar button and the browser’s own <code>Ctrl+P</code> print the same
+          DOM. Nothing is cloned, nothing is stringified, and the preview and the
+          PDF are the same component with the same props — the only difference is
+          which stylesheet applies.
+        </p>
+
+        <h3>What is in <code>&lt;body&gt;</code> when you press print</h3>
+        <p>
+          Measured from the prerendered document
+          (<code>.next/server/app/cv-builder.html</code>, 43,032 bytes) rather
+          than assumed:
+        </p>
+        <pre><code>body &gt; div          app root (Provider / AppShell)      → hidden
+body &gt; script       hydration data                        → hidden
+body &gt; div                                                 → hidden
+body &gt; section      Sonner toaster                         → hidden
+body &gt; template ×2  Next streaming templates               → hidden
+body &gt; script ×6                                           → hidden
+body &gt; #cv-print-root  (appended at runtime)                → the document</code></pre>
+        <p>
+          <code>nextjs-portal</code> — the dev-overlay host — is absent from the
+          production HTML and is covered by the same rule when development adds
+          it. The compiled stylesheet was checked, not just the source:
+          <code>.next/static/chunks/1f69jicmnd0lj.css</code> contains all five
+          print rules, including the <code>body&gt;:not(#cv-print-root)</code>
+          selector and both <code>print-color-adjust</code> properties.
+        </p>
+      </section>
+
+      <!-- 05 -->
+      <section>
+        <div class="rail"><strong>05</strong>Verify</div>
+        <h2>What was actually run</h2>
+        <div class="table-wrap">
+          <table>
+            <caption>Commands, in the order they were run</caption>
+            <thead>
+              <tr>
+                <th>command</th>
+                <th>result</th>
+                <th class="mono">status</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="mono">node --import tsx --test tests/cv-pages.test.ts</td>
+                <td>38 tests, 10 suites, 0 fail</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">npm test</td>
+                <td>982 tests / 154 suites, 0 fail (was 976 / 153)</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">npx tsc --noEmit</td>
+                <td>exit 0</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">npx prettier --check &lt;all touched files&gt;</td>
+                <td>all matched files use Prettier style</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">npm run build</td>
+                <td>251 static pages; <code>/cv-builder</code> still ○ prerendered</td>
+                <td class="pass">pass</td>
+              </tr>
+              <tr>
+                <td class="mono">mutation: letter → “A4”</td>
+                <td>
+                  2 failures — the paper table and the <code>@page</code> string
+                  both notice; restored byte-identically
+                  (<code>sha256 86c34e12…59d47a57</code>)
+                </td>
+                <td class="pass">observed red</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="callout">
+          <span class="label">One change after the agent returned</span>
+          <p>
+            5B’s <code>PrintPortal</code> listed <code>paperSize</code> in the
+            effect that creates <code>#cv-print-root</code> and the
+            <code>@page</code> node, so every A4↔Letter switch destroyed and
+            rebuilt both nodes — and the comment above the second effect
+            (“without re-running cleanup”) was false because cleanup did re-run.
+            The mount effect now depends on <code>[mounted]</code> only, and the
+            <code>@page</code> rewrite lives solely in its own effect. Verified
+            again after the change: <code>tsc</code>, full suite, Prettier, build.
+          </p>
+        </div>
+      </section>
+
+      <!-- 06 -->
+      <section>
+        <div class="rail"><strong>06</strong>Gaps</div>
+        <h2>What a unit test cannot say</h2>
+        <p>
+          The estimator is tested; the print engine is not, because there is no
+          browser in this repo’s test harness. Naming the boundary is the point —
+          a green tick here does not mean the PDF is correct.
+        </p>
+        <ul>
+          <li>
+            <strong>Pagination.</strong> That Chrome breaks between entries,
+            never between a job title and its first bullet, and produces no blank
+            trailing page — rules are in place, not observed.
+          </li>
+          <li>
+            <strong>Paper switching in the dialog.</strong> That A4 and Letter
+            both fill the page and that the injected rule reaches the dialog’s
+            size selector.
+          </li>
+          <li>
+            <strong>Text, not pixels.</strong> That the saved PDF is selectable
+            and ATS-parseable. Expected — real DOM text, no rasterisation — but
+            not opened and read back.
+          </li>
+          <li>
+            <strong>The accent rule.</strong> That
+            <code>print-color-adjust: exact</code> keeps it visible across
+            browsers.
+          </li>
+          <li>
+            <strong>Estimate accuracy.</strong> That “Estimated N pages” lands
+            within ±1 of the dialog’s real count, and that the
+            <code>ResizeObserver</code> plus the post-<code>fonts.ready</code>
+            re-measure catch every reflow in the real layout.
+          </li>
+        </ul>
+      </section>
+
+      <!-- 07 -->
+      <section>
+        <div class="rail"><strong>07</strong>Test</div>
+        <h2>Your manual gate</h2>
+        <pre><code>npm run dev
+# → /cv-builder, signed in
+
+1. Print / Save as PDF. The dialog shows the CV only — no sidebar, no
+   header, no notice banner, no toast, no dev overlay.
+2. Switch to US Letter, print again. Still fills the page, nothing clipped;
+   the document is visibly shorter and wider than A4.
+3. Load the example, print. Breaks fall between entries. No page ends on a
+   lone section heading. No blank page after the last one.
+4. Compare “Estimated N pages” with the dialog’s count — within ±1.
+5. The serif templates keep their accent rule in the PDF.
+6. Ctrl+P on / (homepage) still prints the homepage, unchanged.
+7. Dark mode: chrome follows the theme, the paper stays white.
+8. 375 px: the preview scrolls horizontally inside its own box only.
+
+git status --short   # 5 modified, 4 untracked; nothing committed</code></pre>
+      </section>
+
+      <footer>
+        <span>LynxDEV · 30-cv-builder · task 05</span>
+        <span>uncommitted — your test, your commit</span>
+      </footer>
+    </main>
+  </body>
+</html>

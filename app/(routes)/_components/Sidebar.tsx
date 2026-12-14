@@ -17,6 +17,7 @@ import {
   Newspaper,
   Network,
   Map,
+  FileUser,
 } from "lucide-react";
 import { SignOutButton } from "@clerk/nextjs";
 import { VersionBadge } from "@/components/VersionBadge";
@@ -30,6 +31,9 @@ const links = [
   { label: "System Design", href: "/system-design", icon: Network },
   { label: "Roadmaps", href: "/roadmaps", icon: Map },
   { label: "Editor", href: "/editor", icon: FileCode2 },
+  // A tool, not a course: it sits with Editor rather than with the learning
+  // modules, and it is the only entry whose page is deliberately not indexed.
+  { label: "CV Builder", href: "/cv-builder", icon: FileUser },
   { label: "Blog", href: "/blog", icon: Newspaper },
 ];
 

@@ -6,6 +6,7 @@ import {
   BookOpen,
   BrainCircuit,
   Code2,
+  FileUser,
   Map,
   Network,
   Target,
@@ -23,33 +24,38 @@ const platformPoints: {
   accent: string;
 }[] = [
   {
+    icon: FileUser,
+    text: "New: ATS-safe CV builder + live review",
+    accent: "text-emerald-400",
+  },
+  {
     icon: BookOpen,
-    text: "9 courses, 115 chapters with an embedded editor per chapter",
+    text: "9 courses · 115 chapters · editor per chapter",
     accent: "text-cyan-400",
   },
   {
     icon: Map,
-    text: "5 developer roadmaps — 96 topics, curated resources, progress tracking",
+    text: "5 roadmaps · 96 topics · progress tracking",
     accent: "text-sky-400",
   },
   {
     icon: Code2,
-    text: "Browser code editor — write and run JavaScript instantly",
+    text: "Browser code editor — run JS instantly",
     accent: "text-blue-400",
   },
   {
     icon: BrainCircuit,
-    text: "18-module DSA path — deep-dive lessons, step-through animations, build tasks",
+    text: "18-module DSA path with animated lessons",
     accent: "text-amber-400",
   },
   {
     icon: Target,
-    text: "1,000+ interview questions, tag-based prep",
+    text: "1,000+ interview questions by tag",
     accent: "text-lime-400",
   },
   {
     icon: Network,
-    text: "15 system design modules with interactive canvas + traffic simulation",
+    text: "15 system design modules + live simulation",
     accent: "text-violet-400",
   },
 ];
@@ -82,11 +88,11 @@ export default function SignInPage() {
           <p className="mt-6 text-lg text-slate-400 max-w-md leading-relaxed">
             Interactive courses, step-by-step roadmaps, an 18-module DSA path
             with deep-dive lessons and step-through animations, interview prep,
-            and hands-on system design — handcrafted, zero-cost, and built for
-            engineers who want to ship.
+            hands-on system design, and an ATS-safe CV builder — handcrafted,
+            zero-cost, and built for engineers who want to ship.
           </p>
 
-          <ul className="mt-9 space-y-3.5">
+          <ul className="mt-8 space-y-3">
             {platformPoints.map((point) => {
               const Icon = point.icon;
               return (
@@ -101,7 +107,7 @@ export default function SignInPage() {
             })}
           </ul>
 
-          <div className="mt-12 pt-6 border-t border-white/5 flex items-center gap-3">
+          <div className="mt-10 pt-5 border-t border-white/5 flex items-center gap-3">
             <span className="neon-pulse w-1.5 h-1.5 rounded-full bg-lime-400" />
             <span className="font-mono text-[11px] text-slate-500">
               system: online — open source, always
