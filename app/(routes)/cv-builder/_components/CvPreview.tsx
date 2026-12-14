@@ -212,11 +212,7 @@ export default function CvPreview({
       // the wheel over a third of the screen.
       className="min-w-0 scrollbar-thin rounded-xl border border-border/60 bg-muted/20 p-3 sm:p-4 lg:sticky lg:top-0 lg:max-h-[calc(100dvh-3rem)] lg:overflow-y-auto"
     >
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="text-xs text-muted-foreground">
-          Live preview, scaled to fit — the document stays white so you see what
-          prints; the print dialog renders it at full size.
-        </p>
+      <div className="mb-2 flex flex-wrap items-baseline justify-end gap-x-3 gap-y-1">
         <p className="text-xs text-muted-foreground" aria-live="polite">
           <span className="font-medium text-foreground/80">{label}</span>
           {estimate.measured ? (
