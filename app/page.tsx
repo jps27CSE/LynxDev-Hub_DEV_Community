@@ -9,6 +9,7 @@ import FeatureSpotlights from "@/app/_components/FeatureSpotlights";
 import YoutubeCarousel from "@/app/_components/YoutubeCarousel";
 import YoutubeCarouselSkeleton from "@/app/_components/YoutubeCarouselSkeleton";
 import CoursePreview from "@/app/_components/CoursePreview";
+import Features from "@/app/_components/Features";
 import Footer from "@/app/_components/Footer";
 
 export const metadata: Metadata = {
@@ -32,6 +33,7 @@ export default async function Home() {
           <YoutubeCarousel />
         </Suspense>
         <CoursePreview />
+        <Features />
       </main>
       <Footer />
     </div>

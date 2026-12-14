@@ -609,11 +609,10 @@ function FeatureSpotlights() {
             <span className="text-cyan-400">//</span> the rest of the platform
           </div>
           <h2 className="text-2xl font-display font-bold tracking-tight text-balance sm:text-3xl">
-            Everything you need to{" "}
-            <span className="neon-text-gradient">level up</span>
+            Six modules, <span className="neon-text-gradient">one account</span>
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm text-muted-foreground sm:text-base">
-            Six modules, one account, no paywall — from zero to job-ready.
+            No paywall, no upsell — pick a path and start shipping.
           </p>
         </div>
       </section>
