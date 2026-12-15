@@ -143,6 +143,26 @@ const routes: { pattern: string; method: string; config: RateLimitConfig }[] = [
     method: "POST",
     config: { limit: 20, windowMs: WINDOW_1M },
   },
+  {
+    pattern: "/api/user/ai-credentials",
+    method: "GET",
+    config: { limit: 30, windowMs: WINDOW_1M },
+  },
+  {
+    pattern: "/api/user/ai-credentials",
+    method: "PUT",
+    config: { limit: 10, windowMs: WINDOW_1M },
+  },
+  {
+    pattern: "/api/user/ai-credentials",
+    method: "DELETE",
+    config: { limit: 10, windowMs: WINDOW_1M },
+  },
+  {
+    pattern: "/api/ai/test",
+    method: "POST",
+    config: { limit: 10, windowMs: WINDOW_1M },
+  },
 ];
 
 const defaultConfig: RateLimitConfig = { limit: 20, windowMs: WINDOW_1M };
