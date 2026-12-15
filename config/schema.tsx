@@ -233,3 +233,54 @@ export const sdTaskState = mysqlTable(
     uniqueIndex("sd_task_state_user_task_idx").on(t.user_id, t.task_slug),
   ],
 );
+
+/**
+ * A member's own AI provider credential, sealed at rest (plan 31, D1 / D13).
+ *
+ * ## Why this is its own table and must never be a column on `users`
+ *
+ * `app/api/user/route.ts:62` returns `NextResponse.json({ ...user, clerk_id })`
+ * — the whole row, spread, on every sign-in sync — and `:77` returns
+ * `created[0]` raw. Ten call sites also do `db.select()` from `usersTable` with
+ * no field list. A `secret` column on `users` would therefore ship ciphertext to
+ * the browser from two endpoints and pull it into memory everywhere, on paths
+ * that have nothing to do with AI. With a separate table, a `select()` on
+ * `users` **structurally cannot** return it. The temptation to "just add a
+ * column" is the whole reason this comment exists.
+ *
+ * ## Columns
+ *
+ * - `secret` is `base64(iv).base64(tag).base64(ciphertext)` (lib/crypto/seal.ts)
+ *   and is `NULL` after a delete. Nothing else may read it: `loadCredential` is
+ *   the only reader, and `getCredentialMetadata` exists so the UI never has to.
+ * - `key_version` is mandatory, not decoration: without it, rotating the master
+ *   key makes every stored credential permanently undecryptable (D6, §5.5).
+ * - `last4` is plaintext on purpose — four characters of a 40+ character secret
+ *   carry negligible entropy, and it is what makes "····4f2a" recognisable
+ *   (D4). It is never enough to reconstruct the key.
+ * - `provider_id` / `model` are plaintext because they are not secrets, so the
+ *   settings page never touches the cipher (§5.3).
+ *
+ * One row per user (`uniqueIndex` on `user_id`), not one per provider: v1
+ * supports exactly one active credential per account. The unique index also
+ * serves the foreign key, so no second index is needed.
+ */
+export const aiCredentials = mysqlTable(
+  "ai_credentials",
+  {
+    id: int().primaryKey().autoincrement(),
+    user_id: int("user_id")
+      .references(() => usersTable.id, { onDelete: "cascade" })
+      .notNull(),
+    provider_id: varchar("provider_id", { length: 32 }).notNull(),
+    model: varchar("model", { length: 80 }).notNull(),
+    // base64(iv).base64(tag).base64(ct) — NULL after a delete (D13).
+    secret: text("secret"),
+    key_version: int("key_version").notNull().default(1),
+    last4: varchar("last4", { length: 4 }),
+    model_last_verified_at: timestamp("model_last_verified_at"),
+    created_at: timestamp("created_at").defaultNow().notNull(),
+    updated_at: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  },
+  (t) => [uniqueIndex("ai_credentials_user_uq").on(t.user_id)],
+);

@@ -39,6 +39,7 @@
 | 3.2 | Comment system | Pending | High | Nested or flat comments |
 | 3.3 | AI Mentor chat | Done | High | Mistral AI — streaming chat, user context, skill-aware |
 | 3.4 | Developer notebook | Pending | Medium | Notes + code snippets |
+| 3.5 | User AI keys (BYOK) | Planning | High | Members add their own AI provider key + model in `/profile`. **Encrypted at rest in TiDB** (AES-256-GCM, master key in a Vercel env var, `key_version` for rotation, user id as AAD) — plaintext never returns to a browser, so keys sync across devices. Own table `ai_credentials` (18/20), never a column on `users` (`app/api/user/route.ts:62` spreads the whole row into a response). Platform Mistral key stays the default; BYOK overrides with no silent fallback. One OpenAI-compatible adapter, fixed provider registry (no free-text base URL — SSRF), sanitised upstream errors. Plan: `.agent/plans/31-user-ai-keys.md`. **Reversed from browser-storage** on 2026-12-15 (user decision) — the reversal and the rejected design are recorded in §0/§13. Awaiting approval — 10 tasks, none started. |
 
 ## Phase 4 — Resource Hub + Polish
 
