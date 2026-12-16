@@ -210,6 +210,8 @@ export function buildTestChatRequest(req: {
  * Map a sanitised AI error code to an HTTP status for the test endpoint.
  *
  * - invalid-key  -> 400 (user-provided credential is wrong; actionable)
+ * - billing-required -> 402 (provider requires a paid/subscribed account)
+ * - access-denied -> 403 (key works, but plan/model access is refused)
  * - rate-limited -> 429 (provider rate limit)
  * - upstream-error/network -> 502 (provider unavailable / bad gateway)
  */
@@ -217,6 +219,10 @@ export function statusForAiTestError(code: AiErrorCode): number {
   switch (code) {
     case "invalid-key":
       return 400;
+    case "billing-required":
+      return 402;
+    case "access-denied":
+      return 403;
     case "rate-limited":
       return 429;
     case "upstream-error":

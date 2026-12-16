@@ -228,6 +228,14 @@ describe("statusForAiTestError", () => {
     assert.equal(statusForAiTestError("invalid-key"), 400);
   });
 
+  it("maps billing-required to 402", () => {
+    assert.equal(statusForAiTestError("billing-required"), 402);
+  });
+
+  it("maps access-denied to 403", () => {
+    assert.equal(statusForAiTestError("access-denied"), 403);
+  });
+
   it("maps rate-limited to 429", () => {
     assert.equal(statusForAiTestError("rate-limited"), 429);
   });
@@ -243,6 +251,8 @@ describe("statusForAiTestError", () => {
   it("never maps any known error to a success status", () => {
     const codes: AiErrorCode[] = [
       "invalid-key",
+      "billing-required",
+      "access-denied",
       "rate-limited",
       "upstream-error",
       "network",
@@ -259,6 +269,8 @@ describe("aiTestFailureBody", () => {
   it("contains only safe fields and never echoes a key", () => {
     const codes: AiErrorCode[] = [
       "invalid-key",
+      "billing-required",
+      "access-denied",
       "rate-limited",
       "upstream-error",
       "network",

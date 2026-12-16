@@ -79,6 +79,8 @@ export type ChatRequest = {
  */
 export type AiErrorCode =
   | "invalid-key"
+  | "billing-required"
+  | "access-denied"
   | "rate-limited"
   | "upstream-error"
   | "network";
@@ -94,6 +96,10 @@ export type AiErrorCode =
 const ERROR_MESSAGES: Readonly<Record<AiErrorCode, string>> = {
   "invalid-key":
     "Your AI provider rejected the API key. Replace it in your profile with a valid key.",
+  "billing-required":
+    "Your AI provider requires an active billing plan or subscription. Check your billing settings with the provider.",
+  "access-denied":
+    "Your AI provider denied access. Check that your plan supports the selected model, or choose another model in your profile.",
   "rate-limited":
     "Your AI provider is rate limiting requests. Wait a moment and try again.",
   "upstream-error":
@@ -277,13 +283,17 @@ export function feedSse(
  * status that is not specifically understood is an `upstream-error`, so this can
  * never return `undefined` and a new provider's 422 cannot escape as a raw body.
  *
- * 403 is grouped with 401 rather than with 5xx: with a Bearer credential, a 403
- * from an AI provider is almost always key-scoped (revoked key, no access to the
- * requested model), which is exactly the "replace your key" advice D8 requires.
- * It is *not* retried either, which matches `RETRYABLE_STATUS_CODES`.
+ * 401, 402 and 403 mean different things to a member and must not collapse into
+ * "replace your key": a Mistral key can be valid (`GET /v1/models` 200) while
+ * the account has no API subscription (402 `billing_no_api_budget_configured`)
+ * or the plan does not include the chosen model (403 `tier_not_allowed`).
+ * Treating 403 as an invalid key sends the member to replace a key that already
+ * works. None of these are retried, which matches `RETRYABLE_STATUS_CODES`.
  */
 export function mapUpstreamError(status: number): AiErrorCode {
-  if (status === 401 || status === 403) return "invalid-key";
+  if (status === 401) return "invalid-key";
+  if (status === 402) return "billing-required";
+  if (status === 403) return "access-denied";
   if (status === 429) return "rate-limited";
   return "upstream-error";
 }

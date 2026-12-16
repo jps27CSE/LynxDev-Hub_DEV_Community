@@ -403,9 +403,21 @@ describe("feedSse — frame grammar", () => {
 });
 
 describe("mapUpstreamError", () => {
-  it("maps 401 and 403 to invalid-key", () => {
+  it("maps 401 to invalid-key", () => {
     assert.equal(mapUpstreamError(401), "invalid-key");
-    assert.equal(mapUpstreamError(403), "invalid-key");
+  });
+
+  it("maps 402 to billing-required instead of blaming the key", () => {
+    // Mistral and others return 402 when the account has no API subscription
+    // or budget. The key is valid; the fix is billing, not replacing the key.
+    assert.equal(mapUpstreamError(402), "billing-required");
+  });
+
+  it("maps 403 to access-denied instead of blaming the key", () => {
+    // Mistral returns 403 tier_not_allowed for a valid key whose plan does
+    // not include the requested model. Calling that "invalid key" sends the
+    // member to replace a key that already works.
+    assert.equal(mapUpstreamError(403), "access-denied");
   });
 
   it("maps 429 to rate-limited", () => {
@@ -430,6 +442,8 @@ describe("mapUpstreamError", () => {
       const code = mapUpstreamError(status);
       assert.equal(
         code === "invalid-key" ||
+          code === "billing-required" ||
+          code === "access-denied" ||
           code === "rate-limited" ||
           code === "upstream-error" ||
           code === "network",
@@ -447,6 +461,8 @@ describe("aiErrorMessage", () => {
    */
   const EXHAUSTIVE_CODES: Record<AiErrorCode, true> = {
     "invalid-key": true,
+    "billing-required": true,
+    "access-denied": true,
     "rate-limited": true,
     "upstream-error": true,
     network: true,
@@ -466,6 +482,18 @@ describe("aiErrorMessage", () => {
     const message = aiErrorMessage("invalid-key");
     assert.equal(/platform default/i.test(message), false);
     assert.match(message, /profile/i);
+  });
+
+  it("billing-required copy points at billing/subscription, not the key", () => {
+    const message = aiErrorMessage("billing-required");
+    assert.match(message, /billing|subscription/i);
+    assert.equal(/replace/i.test(message), false);
+  });
+
+  it("access-denied copy points at plan/model access, not replacing the key", () => {
+    const message = aiErrorMessage("access-denied");
+    assert.match(message, /model|plan/i);
+    assert.equal(/replace/i.test(message), false);
   });
 
   it("never contains key-shaped text or upstream wording", () => {
@@ -627,6 +655,8 @@ describe("streamChat — sanitised failures (D9)", () => {
     for (const [status, code] of [
       [400, "upstream-error"],
       [401, "invalid-key"],
+      [402, "billing-required"],
+      [403, "access-denied"],
       [429, "rate-limited"],
       [500, "upstream-error"],
     ] as const) {

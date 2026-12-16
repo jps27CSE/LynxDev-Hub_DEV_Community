@@ -169,9 +169,10 @@ useSaved: false }` when a draft key is present, else `{ useSaved: true }`
 8. `fetch` throws → `log.warn` `{ providerId, source, reason: timeout | network }`
    → `aiTestFailureBody("network")` with `statusForAiTestError("network")`.
 9. Non-2xx → `res.body.cancel()` (upstream text discarded, never logged or
-   returned) → `mapUpstreamError(status)` (401 → `invalid-key`, 429 →
-   `rate-limited`, other → `upstream-error`) → `log.warn` `{ providerId, source,
-status, code }` → failure body with the mapped status.
+   returned) → `mapUpstreamError(status)` (401 → `invalid-key`, 402 →
+   `billing-required`, 403 → `access-denied`, 429 → `rate-limited`, other →
+   `upstream-error`) → `log.warn` `{ providerId, source, status, code }` →
+   failure body with the mapped status.
 10. 2xx → body cancelled → `200 { ok: true }`.
 11. UI: `ok === true` renders "Test passed…"; otherwise the mapped `error`
     message; `busy` cleared in `finally`.
@@ -414,10 +415,11 @@ apiKey }` when provider/model/key are usable, or `null`. `null` → `412
 **Phase 4 — failure**
 
 12. Stream catch: `AiUpstreamError` → `aiErrorMessage(code)` (closed sanitised
-    messages; `invalid-key` directs the user to replace the key in Profile),
-    generic message otherwise. `log.warn("ai.chat.stream_failed", { providerId,
-code })`. Enqueue `{"error": safeMessage}` and close. `err.message` is never
-    forwarded.
+    messages; `invalid-key` directs the user to replace the key in Profile,
+    `billing-required` points at the provider's billing, `access-denied` points
+    at plan/model access), generic message otherwise.
+    `log.warn("ai.chat.stream_failed", { providerId, code })`. Enqueue
+    `{"error": safeMessage}` and close. `err.message` is never forwarded.
 
 **GET /api/mentor/chat** — `MENTOR_ENABLED` → `auth()` → `enforceDbRateLimit`
 (`mentor-chat-context`, 10/min) → `getUserContext` → `getCredentialMetadata(ctx.id)`
