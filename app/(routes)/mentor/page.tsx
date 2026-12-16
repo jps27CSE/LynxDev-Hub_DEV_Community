@@ -7,7 +7,7 @@ import MentorChat from "./_components/MentorChat";
 export const metadata: Metadata = {
   title: "AI Mentor",
   description:
-    "Get personalized coding help and career guidance from an AI mentor powered by Mistral.",
+    "Get personalized coding help and career guidance from an AI mentor powered by your own AI provider key.",
 };
 
 export default async function MentorPage() {

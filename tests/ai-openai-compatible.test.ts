@@ -462,6 +462,12 @@ describe("aiErrorMessage", () => {
     assert.equal(new Set(messages).size, messages.length, "copy is duplicated");
   });
 
+  it("invalid-key copy directs the member to replace their key, not to a platform default", () => {
+    const message = aiErrorMessage("invalid-key");
+    assert.equal(/platform default/i.test(message), false);
+    assert.match(message, /profile/i);
+  });
+
   it("never contains key-shaped text or upstream wording", () => {
     for (const code of Object.keys(EXHAUSTIVE_CODES) as AiErrorCode[]) {
       const message = aiErrorMessage(code);

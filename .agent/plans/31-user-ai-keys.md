@@ -4,6 +4,13 @@
 
 **Status:** Planning — revised 2026-12-15 after a user decision to store keys in the database, encrypted. No code written.
 
+> **Superseded in part (2026-12-16):** plan `32-user-key-only-ai.md` removes the
+> platform `MISTRAL_API_KEY` fallback entirely. D8 below is historical: the
+> resolver returns the member's credential or `null`, a member with no key gets
+> `412 { code: "ai_key_required" }` and a setup card in `/mentor`, and deleting a
+> key pauses AI features until another key is added. Acceptance items 6, 7 and 9
+> and manual matrix rows 1, 5, 8 and 9 are replaced by plan 32's checks.
+
 **Goal:** A signed-in member adds their own AI provider key and picks a model in profile settings. The key is stored **encrypted in TiDB**, decrypted only server-side at call time, and never returned to any browser. Every AI feature — mentor today, resume review and mock interview later — uses that key when present, falling back to the platform Mistral key when absent. Because the credential lives server-side, it follows the user across devices.
 
 **Non-goals (v1):** cross-provider usage metering, billing or spend caps, org/team keys, key export, Anthropic/Gemini native wire formats, arbitrary user-supplied base URLs, local-model support (Ollama), KMS-backed envelope encryption (§13).
@@ -108,6 +115,13 @@ If `AI_KEYS_MASTER_KEY` is absent or not 32 bytes, the first **use** throws a `M
 It must **never** fall back to storing plaintext, and it must not silently fall back to the platform key — that would spend our tokens while appearing to work with theirs.
 
 **D8 — The platform key stays the default.** `resolveCredential()` returns `{ source: "user" | "platform" }`; call sites do not branch. If a stored key is rejected at call time, the user gets an actionable error ("your key was rejected — replace it in Settings"), **not** a silent fallback (D7).
+
+> **Superseded by plan 32 (2026-12-16).** There is no platform key or fallback:
+> `resolveCredential(user)` returns `{ provider, providerId, model, apiKey }` or
+> `null`; `MISTRAL_API_KEY` is not read anywhere. A stored key rejected at call
+> time still gets the actionable `invalid-key` error (now without "platform
+> default" wording), and a missing/cleared credential returns
+> `412 { code: "ai_key_required" }`.
 
 **D9 — Errors crossing the stream are sanitised.** `app/api/mentor/chat/route.ts:123-124` forwards `err.message` verbatim today. `lib/ai/openai-compatible.ts` maps status → a closed set of codes (`invalid-key`, `rate-limited`, `upstream-error`, `network`) and the route sends the code's message, never `err.message`.
 
@@ -286,21 +300,27 @@ There is **no key header any more.** That is a simplification worth noting: the 
 
 One task per stop.
 
-- [ ] **Task 1 — Crypto core.** `lib/crypto/secrets.ts` (`sealSecret`/`openSecret`, `import "server-only"`), `tests/crypto-secrets.test.ts` covering all six rules in §5.1 plus: a v1 secret opens while v2 is current; a 31/33-byte master key throws at init; the error text contains neither the plaintext nor the ciphertext. **Mutation checks:** fixed IV → the "two seals differ" test fails; AAD removed → the cross-user test fails; tag ignored → the tamper test fails. Restore byte-identically after each.
-- [ ] **Task 2 — Master key config + docs.** `config/ai/keys.ts` (parse, version map, `CURRENT_KEY_VERSION`, fail-closed per D7), `.env.example` placeholder + the generation command, and the rotation runbook (§5.5) copied into the plan's record. No crypto in this file, so it stays importable by a build-time check.
-- [ ] **Task 3 — Provider registry.** `config/ai/providers.ts`, `getAiProvider()` normalising unknown → default, `AI_PROVIDER_IDS` order. `tests/ai-providers.test.ts`: every id resolves, unknown falls back, every `baseUrl` is `https:` with no trailing slash, ids unique, `keysUrl`/`docsUrl` https. Mutation: drop one provider → the manifest test fails.
-- [ ] **Task 4 — Schema + data layer.** `ai_credentials` in `config/schema.tsx`, `npx drizzle-kit generate`, review the SQL, apply in dev, `npm run check:migrations` clean. `lib/ai/credentials.ts`: `loadCredential` (one query, named columns — never `select()`), `saveCredential`, `clearCredential` (NULLs the secret columns, D13), `getCredentialMetadata` (no secret). Honest note in the test file: the Drizzle layer is **not** unit-tested, because `tests/` must stay database-free (`.agent/ENGINEERING.md`); what is testable is the row→resolved-credential mapping, which gets extracted as a pure function and tested.
-- [ ] **Task 5 — API routes.** `GET/PUT/DELETE /api/user/ai-credentials` and `POST /api/ai/test`, each with `auth()` → `enforceDbRateLimit` → Zod → handler. Two new rows in `config/rate-limits.ts` (PUT 10/min, test 10/min). Responses never include `secret`. Verify every error path in `NODE_ENV=production` so `lib/logger.ts` serialisation is exercised, not dev's raw printer.
-- [ ] **Task 6 — Adapter.** `lib/ai/openai-compatible.ts`: `buildChatRequest`, `parseSseDelta` (tolerates a chunk split mid-line), `mapUpstreamError` (401→`invalid-key`, 429→`rate-limited`, 5xx→`upstream-error`, network→`network`). Refactor `callMistral` to delegate while keeping its retry/backoff (`lib/mentor.ts:138-215`) unchanged. Test asserts no mapped message contains the key.
-- [ ] **Task 7 — Resolver.** `lib/ai/resolve.ts`: pure `resolveCredential(row | null, platformKey)` → `{ source, provider, model, key }`; DB-free tests for every branch. Wire `loadCredential` behind it in the route only.
-- [ ] **Task 8 — Settings UI.** Extract `ProfileForm.tsx` (pure move, verify first), add `AiKeySection.tsx`: provider select, model input prefilled from `defaultModel`, password input with reveal, Test-before-save, Save, **Replace**, Delete with confirmation, and a status line distinguishing *saved* from *tested*. Never renders a stored key. Includes the §5.6 disclosure line and the "one provider at a time" note.
-- [ ] **Task 9 — Wire the mentor.** Route loads from DB, resolves, passes to the adapter; sanitises the stream error at `route.ts:124`; emits `log.warn` on a failed decrypt with no key material. Absent credential behaves exactly as today.
+- [x] **Task 1 — Crypto core.** `lib/crypto/secrets.ts` (`sealSecret`/`openSecret`, `import "server-only"`), `tests/crypto-secrets.test.ts` covering all six rules in §5.1 plus: a v1 secret opens while v2 is current; a 31/33-byte master key throws at init; the error text contains neither the plaintext nor the ciphertext. **Mutation checks:** fixed IV → the "two seals differ" test fails; AAD removed → the cross-user test fails; tag ignored → the tamper test fails. Restore byte-identically after each.
+- [x] **Task 2 — Master key config + docs.** `config/ai/keys.ts` (parse, version map, `CURRENT_KEY_VERSION`, fail-closed per D7), `.env.example` placeholder + the generation command, and the rotation runbook (§5.5) copied into the plan's record. No crypto in this file, so it stays importable by a build-time check.
+- [x] **Task 3 — Provider registry.** `config/ai/providers.ts`, `getAiProvider()` normalising unknown → default, `AI_PROVIDER_IDS` order. `tests/ai-providers.test.ts`: every id resolves, unknown falls back, every `baseUrl` is `https:` with no trailing slash, ids unique, `keysUrl`/`docsUrl` https. Mutation: drop one provider → the manifest test fails.
+- [x] **Task 4 — Schema + data layer.** `ai_credentials` in `config/schema.tsx`, `npx drizzle-kit generate`, review the SQL, apply in dev, `npm run check:migrations` clean. `lib/ai/credentials.ts`: `loadCredential` (one query, named columns — never `select()`), `saveCredential`, `clearCredential` (NULLs the secret columns, D13), `getCredentialMetadata` (no secret). Honest note in the test file: the Drizzle layer is **not** unit-tested, because `tests/` must stay database-free (`.agent/ENGINEERING.md`); what is testable is the row→resolved-credential mapping, which gets extracted as a pure function and tested.
+- [x] **Task 5 — API routes.** `GET/PUT/DELETE /api/user/ai-credentials` and `POST /api/ai/test`, each with `auth()` → `enforceDbRateLimit` → Zod → handler. Two new rows in `config/rate-limits.ts` (PUT 10/min, test 10/min). Responses never include `secret`. Verify every error path in `NODE_ENV=production` so `lib/logger.ts` serialisation is exercised, not dev's raw printer.
+- [x] **Task 6 — Adapter.** `lib/ai/openai-compatible.ts`: `buildChatRequest`, `parseSseDelta` (tolerates a chunk split mid-line), `mapUpstreamError` (401→`invalid-key`, 429→`rate-limited`, 5xx→`upstream-error`, network→`network`). Refactor `callMistral` to delegate while keeping its retry/backoff (`lib/mentor.ts:138-215`) unchanged. Test asserts no mapped message contains the key.
+- [x] **Task 7 — Resolver.** `lib/ai/resolve.ts`: pure `resolveCredential(row | null, platformKey)` → `{ source, provider, model, key }`; DB-free tests for every branch. Wire `loadCredential` behind it in the route only.
+- [x] **Task 8 — Settings UI.** Extract `ProfileForm.tsx` (pure move, verify first), add `AiKeySection.tsx`: provider select, model input prefilled from `defaultModel`, password input with reveal, Test-before-save, Save, **Replace**, Delete with confirmation, and a status line distinguishing *saved* from *tested*. Never renders a stored key. Includes the §5.6 disclosure line and the "one provider at a time" note.
+- [x] **Task 9 — Wire the mentor.** Route loads from DB, resolves, passes to the adapter; sanitises the stream error at `route.ts:124`; emits `log.warn` on a failed decrypt with no key material. Absent credential behaves exactly as today.
   **Known taxonomy trap, found while building Task 1 and deliberately left for here:** `openSecret` lets `MasterKeyConfigError` propagate for an unknown `key_version` (config problem = `MasterKeyConfigError`, data problem = `SecretDecryptError`). A row whose version is no longer in the ring is *corrupt data*, not a deployment that cannot do BYOK. The route must therefore distinguish three cases — ring unset → 503 (D7); version missing from the ring → 500 + `log.warn("ai.credential.version_missing", { keyVersion })`; tag/AAD failure → 500 + `log.warn("ai.credential.decrypt_failed")`. Collapsing them would tell a user "BYOK is unavailable" when the truth is "your row is unreadable".
-- [ ] **Task 10 — Verification + diagram.** `npm test`, `npm run typecheck`, `npm run build`, `npm run check:migrations`; route table gains `/api/user/ai-credentials` and `/api/ai/test` as `ƒ` and changes nothing else; `diagrams/31-user-ai-keys.md`; tracker row updated.
+- [x] **Task 10 — Verification + diagram.** `npm test`, `npm run typecheck`, `npm run build`, `npm run check:migrations`; route table gains `/api/user/ai-credentials` and `/api/ai/test` as `ƒ` and changes nothing else; `diagrams/31-user-ai-keys.md`; tracker row updated.
 
 ---
 
 ## 9. Acceptance criteria
+
+> **Amended by plan 32 (2026-12-16):** items 6, 7 and 9 no longer describe the
+> system. With no saved key, mentor returns `412 ai_key_required` and shows a
+> setup card linking to `/profile#ai-key`; deleting a key pauses AI features
+> until another key is added; removing `AI_KEYS_MASTER_KEY` makes all AI
+> features unavailable (503 / setup state), not "mentor works on the platform".
 
 1. Saving a key and reloading `/profile` shows `OpenAI · gpt-4o-mini · ····4f2a` — and the browser has never received the key.
 2. `SELECT * FROM ai_credentials` contains no readable key: no `sk-`, no provider prefix, no plaintext substring.
@@ -314,6 +334,12 @@ One task per stop.
 10. The pre-existing name/bio/skills form is byte-identical in behaviour after extraction.
 
 ## 10. Manual test matrix
+
+> **Amended by plan 32 (2026-12-16):** rows 1, 5, 8 and 9 are replaced by plan
+> 32's manual checks: row 1 → setup card + `412 ai_key_required`; row 5 → error
+> says replace the key in Profile (no "platform default"); row 8 → delete pauses
+> AI features and the row keeps `secret IS NULL`; row 9 → no master key means AI
+> features unavailable (503 / no usable key).
 
 | # | State | Expected |
 |---|---|---|
@@ -367,3 +393,43 @@ The credential is resolved once (`lib/ai/resolve.ts`) and consumed by a provider
 - **Resume review (4.4)** — the CV JSON is browser-local (`lib/cv/`); only the text needs to travel for a review, and the key is already server-side.
 - **Mock interview (5.3–5.5)** — streaming turns, per-question feedback.
 - **Question generation** — currently template-based (`POST /api/interview/generate`).
+
+## 15. Verification record (Task 10)
+
+- **Completed in commit `1cbcafd`** (amended from `38887d1` to drop a co-author
+  line): `lib/crypto/{seal,secrets}.ts`, `config/ai/{keys,providers}.ts`,
+  `ai_credentials` table + `drizzle/0014_amused_charles_xavier.sql`,
+  `lib/ai/{credentials,resolve,openai-compatible,test-key}.ts`, the three API
+  routes, `ProfileForm` extraction + `AiKeySection`, mentor wiring, 7 new test
+  files.
+- **QA + production review findings folded in before the commit:** mentor
+  transient retry/backoff restored as `streamChatWithRetry` (retry only before
+  the upstream body; `Retry-After`/abort preserved); `GET /api/mentor/chat`
+  rate limit added (`mentor-chat-context`, 10/min); `/api/ai/test` saved-path
+  `MasterKeyConfigError` now distinguishes ring-unusable (503) from
+  version-missing (500 + `ai.credential.version_missing`), matching the mentor
+  route; `getUserContext` returns `id` so mentor POST no longer queries `users`
+  twice.
+- **Task 10 gates (2026-12-16):** `npm test` 1297 pass / 0 fail / 200 suites;
+  `npm run typecheck` clean; `npm run check:migrations` `OK`; `next build`
+  passes with no `AI_KEYS_MASTER_KEY` set (lazy ring init).
+- **Route table measured, not assumed:** built `785578a` (baseline) and
+  `18065a6` (feature) and diffed the printed route tables — 95 → 97 rows, the
+  only additions being `ƒ /api/ai/test` and `ƒ /api/user/ai-credentials`.
+- **Gap found during verification and fixed:** §5.5 step 3 and the header of
+  `config/ai/keys.ts` promised a lazy re-seal on decrypt after a master-key
+  rotation, but no call site existed — `openSecret` succeeded and the row kept
+  its old `key_version` forever. Added `shouldResealCredential` (strictly `<`,
+  so a rollback instance cannot rotate a newer row backwards) and
+  `resealCredentialIfStale` (UPDATE guarded by `user_id` **and** the exact old
+  ciphertext, so a concurrent delete that left `secret = NULL` cannot be written
+  back and a replaced key is not overwritten), called best-effort from both
+  routes that decrypt for use (mentor POST, `/api/ai/test` saved mode); failure
+  logs `ai.credential.reseal_failed` and never fails the request. +5 tests
+  (`tests/ai-credentials.test.ts`), suite now **1302** pass / 0 fail. Three
+  mutations — `<` → `<=`, dropping the ciphertext match from the WHERE, removing
+  the mentor call site — each observed red (1301 pass / 1 fail) and restored
+  byte-identically (sha256 verified).
+- **Still owed (manual, signed-in browser):** the §10 matrix above, especially
+  rows 2, 4, 5, 7, 8, 10, 11, 12 — the re-seal UPDATE itself is not unit-tested
+  because `tests/` stays database-free.

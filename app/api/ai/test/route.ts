@@ -10,7 +10,7 @@ import { enforceDbRateLimit } from "@/lib/db-rate-limit";
 import { withRequestLog } from "@/lib/request-log";
 import { createLogger } from "@/lib/logger";
 import { getDbUserIdByClerkId } from "@/lib/user-lookup";
-import { loadCredential } from "@/lib/ai/credentials";
+import { loadCredential, resealCredentialIfStale } from "@/lib/ai/credentials";
 import { openSecret, SecretDecryptError } from "@/lib/crypto/seal";
 import { getKeyRing, MasterKeyConfigError } from "@/config/ai/keys";
 import { getAiProvider } from "@/config/ai/providers";
@@ -170,6 +170,23 @@ async function testSavedCredential(clerkUserId: string) {
       { error: "Could not test the stored AI credential." },
       { status: 500 },
     );
+  }
+
+  // Rotation (§5.5 step 3): re-seal a stale-version row on this successful
+  // decrypt, best-effort — a failed re-seal must not turn a working key into a
+  // failed test.
+  try {
+    await resealCredentialIfStale(dbUserId, {
+      secret: row.secret,
+      keyVersion: row.keyVersion,
+      key: apiKey,
+    });
+  } catch (err) {
+    log.warn("ai.credential.reseal_failed", {
+      userId: dbUserId,
+      keyVersion: row.keyVersion,
+      code: err instanceof Error ? err.name : "unknown",
+    });
   }
 
   const provider = getAiProvider(row.providerId);

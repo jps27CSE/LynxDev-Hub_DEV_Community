@@ -7,11 +7,8 @@ import {
   mentorConversations,
 } from "@/config/schema";
 import { eq, inArray } from "drizzle-orm";
-import { getAiProvider } from "@/config/ai/providers";
 import {
   AiUpstreamError,
-  DEFAULT_MAX_TOKENS,
-  DEFAULT_TEMPERATURE,
   streamChat,
   type ChatRequest,
 } from "@/lib/ai/openai-compatible";
@@ -227,24 +224,4 @@ export async function streamChatWithRetry(
   // deliberately an `AiUpstreamError` rather than a raw `Error` so that this can
   // never become the one path that hands upstream-shaped text to a client (D9).
   throw new AiUpstreamError("upstream-error");
-}
-
-export async function callMistral(messages: Message[], signal?: AbortSignal) {
-  const request: ChatRequest = {
-    baseUrl: getAiProvider("mistral").baseUrl,
-    apiKey: process.env.MISTRAL_API_KEY ?? "",
-    // Not `getAiProvider("mistral").defaultModel`: that field is the prefill hint
-    // for the BYOK model input, and letting a UI hint decide which model the free
-    // tier pays for would couple two unrelated choices. Only the base URL comes
-    // from the registry, so a vendor endpoint move is a one-line change.
-    model: "mistral-large-latest",
-    // `Message` is exported from this module and imported elsewhere, so it is
-    // mapped here instead of being replaced by `ChatMessage`: if the two unions
-    // ever diverge, this map is what fails to compile.
-    messages: messages.map((m) => ({ role: m.role, content: m.content })),
-    maxTokens: DEFAULT_MAX_TOKENS,
-    temperature: DEFAULT_TEMPERATURE,
-  };
-
-  return streamChatWithRetry(request, signal);
 }

@@ -12,7 +12,11 @@ import { MENTOR_ENABLED } from "@/config/mentor";
 import { enforceDbRateLimit } from "@/lib/db-rate-limit";
 import { withRequestLog } from "@/lib/request-log";
 import { createLogger } from "@/lib/logger";
-import { loadCredential } from "@/lib/ai/credentials";
+import {
+  getCredentialMetadata,
+  loadCredential,
+  resealCredentialIfStale,
+} from "@/lib/ai/credentials";
 import { openSecret, SecretDecryptError } from "@/lib/crypto/seal";
 import { getKeyRing, MasterKeyConfigError } from "@/config/ai/keys";
 import { resolveCredential } from "@/lib/ai/resolve";
@@ -38,7 +42,9 @@ const log = createLogger("mentor-chat");
 const CREDENTIAL_UNAVAILABLE_MESSAGE =
   "AI key storage is not configured on this server.";
 const CREDENTIAL_UNREADABLE_MESSAGE =
-  "Your saved AI key could not be read. Delete it in Settings and save it again.";
+  "Your saved AI key could not be read. Delete it in Profile and save it again.";
+const AI_KEY_REQUIRED_MESSAGE =
+  "Add your own AI key in Profile to use the AI mentor.";
 const GENERIC_AI_ERROR_MESSAGE = "The AI request failed. Please try again.";
 
 function isMasterKeyConfigured(): boolean {
@@ -74,7 +80,13 @@ export async function GET() {
     const ctx = await getUserContext(userId);
     if (!ctx) return notFound("User");
 
-    return NextResponse.json({ context: ctx, history: [] });
+    const credential = await getCredentialMetadata(ctx.id);
+
+    return NextResponse.json({
+      context: ctx,
+      history: [],
+      hasAiCredential: credential !== null,
+    });
   });
 }
 
@@ -116,8 +128,8 @@ export async function POST(req: Request) {
     const credentialRow = await loadCredential(ctx.id);
 
     let userCredential: UserCredentialInput | null = null;
-    // Resolve the credential source. A missing row, or a cleared row (secret null),
-    // means "no user credential" and falls back to the platform key (D8).
+    // A missing row, or a cleared row (secret null), means "no user credential".
+    // There is no platform fallback (plan 32): the gate below returns 412.
     if (credentialRow?.secret) {
       try {
         const key = openSecret(
@@ -130,6 +142,24 @@ export async function POST(req: Request) {
           model: credentialRow.model,
           key,
         };
+
+        // Rotation (§5.5 step 3): a row sealed with an older master-key version
+        // is re-sealed at the current version on this successful decrypt.
+        // Best-effort — a failed re-seal must not fail the chat the key just
+        // proved it can serve.
+        try {
+          await resealCredentialIfStale(ctx.id, {
+            secret: credentialRow.secret,
+            keyVersion: credentialRow.keyVersion,
+            key,
+          });
+        } catch (error) {
+          log.warn("ai.credential.reseal_failed", {
+            userId: ctx.id,
+            keyVersion: credentialRow.keyVersion,
+            code: error instanceof Error ? error.name : "unknown",
+          });
+        }
       } catch (error) {
         if (error instanceof MasterKeyConfigError) {
           // Distinguish "ring unset/malformed" (D7 -> 503) from "row's key_version
@@ -166,9 +196,13 @@ export async function POST(req: Request) {
       }
     }
 
-    const resolved = resolveCredential(userCredential, {
-      apiKey: process.env.MISTRAL_API_KEY ?? "",
-    });
+    const resolved = resolveCredential(userCredential);
+    if (!resolved) {
+      return NextResponse.json(
+        { error: AI_KEY_REQUIRED_MESSAGE, code: "ai_key_required" },
+        { status: 412 },
+      );
+    }
 
     const systemPrompt = buildSystemPrompt(ctx);
 
@@ -222,16 +256,11 @@ export async function POST(req: Request) {
         } catch (err: unknown) {
           let safeMessage = GENERIC_AI_ERROR_MESSAGE;
           if (err instanceof AiUpstreamError) {
-            if (resolved.source === "user" && err.code === "invalid-key") {
-              safeMessage =
-                "Your AI key was rejected. Update it in Settings, or remove it to use the platform default.";
-            } else {
-              safeMessage = aiErrorMessage(err.code);
-            }
+            safeMessage = aiErrorMessage(err.code);
           }
 
           log.warn("ai.chat.stream_failed", {
-            source: resolved.source,
+            providerId: resolved.providerId,
             code: err instanceof AiUpstreamError ? err.code : "unknown",
           });
 

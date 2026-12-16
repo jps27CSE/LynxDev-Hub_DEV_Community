@@ -73,8 +73,9 @@
  * this task's ownership.
  */
 
-import { eq } from "drizzle-orm";
+import { and, eq, isNotNull } from "drizzle-orm";
 
+import { currentKeyVersion } from "@/config/ai/keys";
 import { isAiProviderId, type AiProviderId } from "@/config/ai/providers";
 import { db } from "@/config/db";
 import { aiCredentials } from "@/config/schema";
@@ -221,6 +222,19 @@ export function last4Of(key: string): string | null {
 }
 
 /**
+ * Rotation predicate (§5.5 step 3): a row sealed with a version older than the
+ * current one is re-sealed on its next successful decrypt. Strictly older —
+ * a row sealed by a newer deploy must not be "rotated" backwards by an older
+ * instance that still reads it.
+ */
+export function shouldResealCredential(
+  storedVersion: number,
+  currentVersion: number,
+): boolean {
+  return storedVersion < currentVersion;
+}
+
+/**
  * Resolves a stored `provider_id` against the registry, or returns `null`.
  *
  * Never falls back to the default the way `getAiProvider()` does. The stored key
@@ -313,7 +327,7 @@ export async function saveCredential(
   const key = normaliseKeyInput(input.key);
   if (key.length === 0) {
     throw new CredentialInputError(
-      "Enter an API key, or delete the saved one to use the platform default.",
+      "Enter an API key. To stop using AI features, remove the saved key instead.",
     );
   }
   if (key.length > AI_KEY_MAX_CHARS) {
@@ -381,10 +395,57 @@ export async function clearCredential(userId: number): Promise<void> {
 }
 
 /**
- * Everything a settings screen may see. Selects four columns, none of them
+ * Rotation step 3 (§5.5): re-seals a row whose `key_version` is older than the
+ * current master key, using the plaintext the caller just opened.
+ *
+ * Called from the two routes that decrypt a stored key for use (mentor chat,
+ * `/api/ai/test` saved mode), best-effort: the caller catches and warns, because
+ * a failed re-seal must not fail the request the opened key was about to serve.
+ *
+ * **Why the WHERE matches the old ciphertext rather than only `user_id`.** A
+ * delete between the caller's read and this write leaves the row present with
+ * `secret = NULL` and the old `key_version` (D13) — matching on `user_id` alone
+ * would write the deleted secret back. Matching on the exact ciphertext we
+ * opened also makes two concurrent re-seals of the same row harmless (the
+ * second matches nothing) and can never overwrite a key the member replaced
+ * meanwhile, which already carries the current version and a different
+ * ciphertext.
+ */
+export async function resealCredentialIfStale(
+  userId: number,
+  opened: { secret: string; keyVersion: number; key: string },
+): Promise<void> {
+  if (!shouldResealCredential(opened.keyVersion, currentKeyVersion())) return;
+
+  const sealed = sealSecret(opened.key, userId);
+  if (sealed.keyVersion === opened.keyVersion) return;
+
+  await withConnectRetry(() =>
+    db
+      .update(aiCredentials)
+      .set({
+        secret: sealed.secret,
+        key_version: sealed.keyVersion,
+        updated_at: new Date(),
+      })
+      .where(
+        and(
+          eq(aiCredentials.user_id, userId),
+          eq(aiCredentials.secret, opened.secret),
+        ),
+      ),
+  );
+}
+
+/**
+ * Everything a settings screen may see. Selects metadata columns, none of them
  * `secret` — this is the function the UI calls, which is what makes "the browser
  * never receives a key" a property of the query and not a promise about the
  * component.
+ *
+ * Rows with `secret = NULL` are excluded: deleting a key keeps the row as a
+ * marker (D13), but a cleared row is not a usable credential and must read as
+ * "no saved key" on reload.
  */
 export async function getCredentialMetadata(
   userId: number,
@@ -399,7 +460,9 @@ export async function getCredentialMetadata(
         updated_at: aiCredentials.updated_at,
       })
       .from(aiCredentials)
-      .where(eq(aiCredentials.user_id, userId))
+      .where(
+        and(eq(aiCredentials.user_id, userId), isNotNull(aiCredentials.secret)),
+      )
       .limit(1),
   );
 

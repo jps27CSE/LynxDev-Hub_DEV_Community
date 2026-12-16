@@ -40,7 +40,7 @@
  * ## Order
  *
  * `AI_PROVIDERS` order is the user-facing order of the provider select, so
- * Mistral first (the platform default) and the rest in rough popularity order.
+ * Mistral first, then the rest in rough popularity order.
  * `AI_PROVIDER_IDS` is derived, not declared a second time.
  *
  * ## URL freshness

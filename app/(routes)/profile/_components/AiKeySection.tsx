@@ -296,7 +296,7 @@ export default function AiKeySection() {
   const handleDelete = async () => {
     if (!hasSavedCredential) return;
     const confirmed = window.confirm(
-      "Remove your saved AI key? This account will go back to the platform default model.",
+      "Remove your saved AI key? AI features will stop working on this account until you add another key.",
     );
     if (!confirmed) return;
 
@@ -319,8 +319,7 @@ export default function AiKeySection() {
       applyMeta(null);
       setStatus({
         kind: "success",
-        message:
-          "Saved key removed. This account now uses the platform default.",
+        message: "Saved key removed. Add another key to use AI features again.",
       });
       toast.success("AI key removed.");
     } catch {
@@ -343,7 +342,7 @@ export default function AiKeySection() {
           : "text-muted-foreground";
 
   return (
-    <section className="rounded-2xl border border-border bg-card">
+    <section id="ai-key" className="rounded-2xl border border-border bg-card">
       <div className="px-5 py-4 border-b border-border/30">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-start gap-3">
@@ -353,8 +352,8 @@ export default function AiKeySection() {
             <div>
               <h2 className="text-sm font-semibold">Bring your own AI key</h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                Use your own provider and model for AI features. When no key is
-                saved, LynxDEV uses the platform default.
+                Use your own provider and model for AI features. An AI key is
+                required — when none is saved, AI features are unavailable.
               </p>
             </div>
           </div>
@@ -423,11 +422,9 @@ export default function AiKeySection() {
               </div>
             ) : (
               <div className="rounded-xl border border-border/50 bg-background/40 px-4 py-3">
-                <p className="text-sm text-foreground">
-                  Using the platform default model.
-                </p>
+                <p className="text-sm text-foreground">No AI key saved.</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Add your own key to use a provider and model you control.
+                  Add your own key to use the AI mentor and other AI features.
                 </p>
               </div>
             )}

@@ -9,9 +9,11 @@
  * **This suite covers input normalisation and fingerprinting. The Drizzle calls
  * in this module are not unit-tested, and a green tick here does not mean the
  * upsert works.** Nothing below opens a connection or executes a statement:
- * `loadCredential`, `saveCredential`, `clearCredential` and
- * `getCredentialMetadata` are proven by manual verification against the dev
- * database (§10 of the plan), not by this file. `.agent/ENGINEERING.md` keeps
+ * `loadCredential`, `saveCredential`, `clearCredential`,
+ * `resealCredentialIfStale` and `getCredentialMetadata` are proven by manual
+ * verification against the dev database (§10 of the plan), not by this file —
+ * only the re-seal predicate and the source shape of its guard are asserted.
+ * `.agent/ENGINEERING.md` keeps
  * `tests/` off a live database so the suite runs before `Build` and fails in
  * seconds, which is exactly why the assertions here are shaped around pure
  * functions.
@@ -54,6 +56,7 @@ import {
   last4Of,
   normaliseKeyInput,
   normaliseModelInput,
+  shouldResealCredential,
 } from "../lib/ai/credentials";
 
 /** The module's source, with comments stripped — for the structural checks. */
@@ -295,6 +298,29 @@ describe("input limits are consistent with the column and the cipher", () => {
 });
 
 // ---------------------------------------------------------------------------
+// shouldResealCredential — rotation after a master-key bump (§5.5 step 3)
+// ---------------------------------------------------------------------------
+
+describe("shouldResealCredential — only rotate forwards", () => {
+  it("re-seals a row sealed by an older version", () => {
+    assert.equal(shouldResealCredential(1, 2), true);
+    assert.equal(shouldResealCredential(1, 3), true);
+  });
+
+  it("does not re-seal a row already on the current version", () => {
+    // Must not be `<=`: that would re-seal (and rewrite) every credential row
+    // on every request after rotation completed.
+    assert.equal(shouldResealCredential(2, 2), false);
+  });
+
+  it("never rotates backwards onto an older deployment", () => {
+    // A rollback instance reading a row sealed by a newer version must leave it
+    // alone; re-sealing it with the older key would break the newer deploy.
+    assert.equal(shouldResealCredential(3, 2), false);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Composition — the two helpers as they are actually used together
 // ---------------------------------------------------------------------------
 
@@ -343,15 +369,75 @@ describe("module shape", () => {
     );
   });
 
-  it("getCredentialMetadata never touches `secret` — the UI-facing query (D4)", () => {
+  it("getCredentialMetadata selects only metadata and excludes cleared rows (D4, plan 32)", () => {
     const code = readCredentialsSource();
     const start = code.indexOf("export async function getCredentialMetadata");
     assert.notEqual(start, -1, "getCredentialMetadata not found");
-    assert.equal(
-      /\bsecret\b/.test(code.slice(start)),
-      false,
-      "the metadata query must not select, mention or return the ciphertext",
+    const body = code.slice(start);
+
+    // It needs to filter `secret IS NOT NULL` because a deleted key keeps the
+    // row with `secret = NULL` (D13) — without the filter, reload after delete
+    // reports a credential that cannot be used.
+    assert.match(
+      body,
+      /isNotNull\(\s*aiCredentials\.secret\s*\)/,
+      "metadata query must exclude rows whose secret was cleared",
     );
+
+    // The select itself still names only metadata columns; ciphertext never
+    // crosses to the UI.
+    const selectMatch = body.match(/\.select\(\{([\s\S]*?)\}\)/);
+    assert.notEqual(selectMatch, null, "named-column select not found");
+    assert.equal(
+      /\bsecret\s*:/.test(selectMatch?.[1] ?? ""),
+      false,
+      "the metadata select must not include the ciphertext column",
+    );
+  });
+
+  it("no copy in credentials.ts promises a platform default", () => {
+    const code = readCredentialsSource();
+    assert.equal(
+      /platform default/i.test(code),
+      false,
+      "there is no platform AI key anymore (plan 32)",
+    );
+  });
+
+  it("rotation re-seal: the WHERE matches the opened ciphertext, not just user_id", () => {
+    // A delete between the read and the re-seal leaves a row with secret = NULL
+    // and the old key_version; matching on user_id alone would write the cleared
+    // secret back. Pinned because the guard is invisible without a database.
+    const code = readCredentialsSource();
+    const start = code.indexOf("export async function resealCredentialIfStale");
+    assert.notEqual(start, -1, "resealCredentialIfStale not found");
+    const body = code.slice(start, start + 2000);
+    assert.match(
+      body,
+      /eq\(\s*aiCredentials\.secret\s*,\s*opened\.secret\s*\)/,
+      "re-seal must match the ciphertext it opened",
+    );
+  });
+
+  it("rotation re-seal: both routes that decrypt a stored key call it", () => {
+    // The helper existing proves nothing if no route calls it — that was the
+    // exact gap when this was added (§5.5 step 3 promised re-seal, no call site
+    // existed). Structural because the wiring lives in route handlers that need
+    // Clerk and a database to execute.
+    for (const relativePath of [
+      "../app/api/mentor/chat/route.ts",
+      "../app/api/ai/test/route.ts",
+    ]) {
+      const source = readFileSync(
+        new URL(relativePath, import.meta.url),
+        "utf8",
+      );
+      assert.match(
+        source,
+        /await resealCredentialIfStale\(/,
+        `${relativePath} does not re-seal a stale-version credential`,
+      );
+    }
   });
 
   it("nothing in the module logs a raw error object under a credential-shaped name", () => {

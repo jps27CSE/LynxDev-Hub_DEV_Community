@@ -88,12 +88,12 @@ export type AiErrorCode =
  * - no provider name (the adapter does not know which provider the caller used,
  *   and the same text is shown for all six);
  * - no status code, no upstream wording, no key material;
- * - actionable, because D8 forbids silently falling back to the platform key:
- *   the user has to know that replacing or removing *their* key is the fix.
+ * - actionable, because there is no platform fallback (plan 32): the user has
+ *   to know that replacing *their* key is the fix.
  */
 const ERROR_MESSAGES: Readonly<Record<AiErrorCode, string>> = {
   "invalid-key":
-    "Your AI provider rejected the API key. Replace it in your profile, or remove it to use the platform default.",
+    "Your AI provider rejected the API key. Replace it in your profile with a valid key.",
   "rate-limited":
     "Your AI provider is rate limiting requests. Wait a moment and try again.",
   "upstream-error":

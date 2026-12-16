@@ -1,12 +1,13 @@
 /**
  * @file
  *
- * DB-free tests for `lib/ai/resolve.ts` (plan `31-user-ai-keys.md` §8 Task 7).
+ * DB-free tests for `lib/ai/resolve.ts` (plan `31-user-ai-keys.md` §8 Task 7,
+ * amended by plan `32-user-key-only-ai.md`).
  *
- * The resolver is pure: it picks the platform default vs. a member's own
- * already-opened credential. It does not decrypt, does not read the database,
- * and does not touch the network — so every branch is exercisable with plain
- * inputs. This file asserts the decision table, not storage or crypto.
+ * The resolver is pure: it turns a member's already-opened credential into the
+ * shape the adapter needs, or `null` when there is nothing usable. It does not
+ * decrypt, does not read the database, does not touch the network, and does not
+ * read a platform environment key — there is no platform fallback.
  *
  * What a green tick here does NOT mean: that `openSecret()` ran, that the row
  * was loaded, or that an upstream 401 was surfaced. The decrypt/401 boundary is
@@ -16,23 +17,27 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { getAiProvider } from "../config/ai/providers";
-import { platformCredential, resolveCredential } from "../lib/ai/resolve";
+import { resolveCredential } from "../lib/ai/resolve";
 
-const PLATFORM_KEY = "platform-mistral-env-key";
 const USER_KEY = "sk-user-openai-secret-1234";
 
-describe("resolveCredential — user credential wins when usable", () => {
+function readSource(relativePath: string): string {
+  return readFileSync(new URL(relativePath, import.meta.url), "utf8");
+}
+
+describe("resolveCredential — usable user credential wins", () => {
   it("returns the user credential when key, model and provider are usable", () => {
-    const resolved = resolveCredential(
-      { providerId: "openai", model: "gpt-4o-mini", key: USER_KEY },
-      { apiKey: PLATFORM_KEY },
-    );
+    const resolved = resolveCredential({
+      providerId: "openai",
+      model: "gpt-4o-mini",
+      key: USER_KEY,
+    });
 
     assert.deepEqual(resolved, {
-      source: "user",
       provider: getAiProvider("openai"),
       providerId: "openai",
       model: "gpt-4o-mini",
@@ -41,143 +46,141 @@ describe("resolveCredential — user credential wins when usable", () => {
   });
 
   it("resolves the provider through the registry (openai row carries openai baseUrl)", () => {
-    const resolved = resolveCredential(
-      { providerId: "openai", model: "gpt-4o-mini", key: USER_KEY },
-      { apiKey: PLATFORM_KEY },
-    );
+    const resolved = resolveCredential({
+      providerId: "openai",
+      model: "gpt-4o-mini",
+      key: USER_KEY,
+    });
 
-    assert.equal(resolved.source, "user");
-    assert.equal(resolved.provider.id, "openai");
-    assert.equal(resolved.provider.baseUrl, "https://api.openai.com");
+    assert.notEqual(resolved, null);
+    assert.equal(resolved?.provider.id, "openai");
+    assert.equal(resolved?.provider.baseUrl, "https://api.openai.com");
   });
 
   it("trims the user model and returns the trimmed value", () => {
-    const resolved = resolveCredential(
-      {
-        providerId: "groq",
-        model: "  llama-3.3-70b-versatile  ",
-        key: USER_KEY,
-      },
-      { apiKey: PLATFORM_KEY },
-    );
+    const resolved = resolveCredential({
+      providerId: "groq",
+      model: "  llama-3.3-70b-versatile  ",
+      key: USER_KEY,
+    });
 
-    assert.equal(resolved.source, "user");
-    assert.equal(resolved.model, "llama-3.3-70b-versatile");
+    assert.equal(resolved?.model, "llama-3.3-70b-versatile");
   });
 
   it("trims outer whitespace from the key but preserves the meaningful content exactly", () => {
     // Outer whitespace is never meaningful in an API key (copy/paste artefact),
     // so trimming is safe. Interior characters must not be rewritten.
-    const resolved = resolveCredential(
-      {
-        providerId: "openai",
-        model: "gpt-4o-mini",
-        key: "  sk-user-openai-secret-1234  ",
-      },
-      { apiKey: PLATFORM_KEY },
-    );
+    const resolved = resolveCredential({
+      providerId: "openai",
+      model: "gpt-4o-mini",
+      key: "  sk-user-openai-secret-1234  ",
+    });
 
-    assert.equal(resolved.source, "user");
-    assert.equal(resolved.apiKey, "sk-user-openai-secret-1234");
+    assert.equal(resolved?.apiKey, "sk-user-openai-secret-1234");
   });
 
   it("does not rewrite interior key characters", () => {
     const interior = "sk-user  with\tinterior"; // pathological but must not be corrupted
-    const resolved = resolveCredential(
-      { providerId: "openai", model: "gpt-4o-mini", key: interior },
-      { apiKey: PLATFORM_KEY },
-    );
+    const resolved = resolveCredential({
+      providerId: "openai",
+      model: "gpt-4o-mini",
+      key: interior,
+    });
 
-    assert.equal(resolved.apiKey, interior);
+    assert.equal(resolved?.apiKey, interior);
   });
 });
 
-describe("resolveCredential — falls back to platform when there is no usable user credential", () => {
-  it("uses the platform when the user credential is null", () => {
-    const resolved = resolveCredential(null, { apiKey: PLATFORM_KEY });
-
-    assert.equal(resolved.source, "platform");
-    assert.equal(resolved.providerId, "mistral");
-    assert.equal(resolved.apiKey, PLATFORM_KEY);
+describe("resolveCredential — no usable credential returns null (no platform fallback)", () => {
+  it("returns null when there is no user credential", () => {
+    assert.equal(resolveCredential(null), null);
   });
 
-  it("uses the platform when the user key is empty (cleared-secret case maps to this)", () => {
-    const resolved = resolveCredential(
-      { providerId: "openai", model: "gpt-4o-mini", key: "" },
-      { apiKey: PLATFORM_KEY },
+  it("returns null when the user key is empty (cleared-secret case maps to this)", () => {
+    assert.equal(
+      resolveCredential({
+        providerId: "openai",
+        model: "gpt-4o-mini",
+        key: "",
+      }),
+      null,
     );
-
-    assert.equal(resolved.source, "platform");
-    assert.equal(resolved.providerId, "mistral");
-    assert.equal(resolved.apiKey, PLATFORM_KEY);
   });
 
-  it("uses the platform when the user key is whitespace-only", () => {
-    const resolved = resolveCredential(
-      { providerId: "openai", model: "gpt-4o-mini", key: "   \n\t  " },
-      { apiKey: PLATFORM_KEY },
+  it("returns null when the user key is whitespace-only", () => {
+    assert.equal(
+      resolveCredential({
+        providerId: "openai",
+        model: "gpt-4o-mini",
+        key: "   \n\t  ",
+      }),
+      null,
     );
-
-    assert.equal(resolved.source, "platform");
-    assert.equal(resolved.apiKey, PLATFORM_KEY);
   });
 
-  it("uses the platform when the user model is empty/whitespace (no usable credential)", () => {
-    // A key without a model is not a usable credential; require both (plan Task 7).
-    const resolved = resolveCredential(
-      { providerId: "openai", model: "   ", key: USER_KEY },
-      { apiKey: PLATFORM_KEY },
+  it("returns null when the user model is empty/whitespace (no usable credential)", () => {
+    // A key without a model is not a usable credential; require both.
+    assert.equal(
+      resolveCredential({ providerId: "openai", model: "   ", key: USER_KEY }),
+      null,
     );
+  });
 
-    assert.equal(resolved.source, "platform");
-    assert.equal(resolved.apiKey, PLATFORM_KEY);
+  it("returns null for an unknown provider id, never the default provider", () => {
+    // Falling back to the default provider while carrying the user's key would
+    // send their secret to the wrong vendor.
+    assert.equal(
+      resolveCredential({
+        providerId: "unknown-provider" as never,
+        model: "gpt-4o-mini",
+        key: USER_KEY,
+      }),
+      null,
+    );
   });
 });
 
-describe("resolveCredential — platform defaults", () => {
-  it("defaults the platform model to mistral-large-latest", () => {
-    const resolved = resolveCredential(null, { apiKey: PLATFORM_KEY });
-
-    assert.equal(resolved.model, "mistral-large-latest");
-    assert.equal(resolved.provider.baseUrl, "https://api.mistral.ai");
+describe("platform AI key is gone (plan 32 source gates)", () => {
+  it("resolve.ts and mentor.ts never read MISTRAL_API_KEY or name platformCredential", () => {
+    for (const path of ["../lib/ai/resolve.ts", "../lib/mentor.ts"]) {
+      const source = readSource(path);
+      assert.ok(
+        !source.includes("MISTRAL_API_KEY"),
+        `${path} still references MISTRAL_API_KEY`,
+      );
+      assert.ok(
+        !source.includes("platformCredential"),
+        `${path} still references platformCredential`,
+      );
+    }
   });
 
-  it("uses an explicit platform model when given", () => {
-    const resolved = resolveCredential(null, {
-      apiKey: PLATFORM_KEY,
-      model: "mistral-small-latest",
-    });
-
-    assert.equal(resolved.source, "platform");
-    assert.equal(resolved.model, "mistral-small-latest");
+  it("lib/mentor.ts no longer exports callMistral", () => {
+    const source = readSource("../lib/mentor.ts");
+    assert.ok(
+      !/export\s+async\s+function\s+callMistral\b/.test(source),
+      "callMistral is dead code once the platform key is removed",
+    );
   });
 
-  it("falls back to the default model when the explicit platform model is blank", () => {
-    const resolved = resolveCredential(null, {
-      apiKey: PLATFORM_KEY,
-      model: "   ",
-    });
-
-    assert.equal(resolved.model, "mistral-large-latest");
-  });
-});
-
-describe("platformCredential helper", () => {
-  it("builds a platform credential with the mistral provider and default model", () => {
-    const resolved = platformCredential(PLATFORM_KEY);
-
-    assert.deepEqual(resolved, {
-      source: "platform",
-      provider: getAiProvider("mistral"),
-      providerId: "mistral",
-      model: "mistral-large-latest",
-      apiKey: PLATFORM_KEY,
-    });
+  it("mentor route rejects a missing key with 412 ai_key_required and never reads MISTRAL_API_KEY", () => {
+    const source = readSource("../app/api/mentor/chat/route.ts");
+    assert.ok(
+      !source.includes("MISTRAL_API_KEY"),
+      "mentor route still reads the deleted platform key",
+    );
+    assert.equal(
+      /platform default/i.test(source),
+      false,
+      "mentor route still promises a platform default",
+    );
+    assert.match(source, /code:\s*"ai_key_required"/);
+    assert.match(source, /status:\s*412/);
   });
 
-  it("accepts an explicit model override", () => {
-    const resolved = platformCredential(PLATFORM_KEY, "mistral-small-latest");
-    assert.equal(resolved.model, "mistral-small-latest");
-    assert.equal(resolved.source, "platform");
+  it("mentor GET reports hasAiCredential so the page can gate the composer", () => {
+    const source = readSource("../app/api/mentor/chat/route.ts");
+    assert.match(source, /hasAiCredential\s*:/);
+    assert.match(source, /getCredentialMetadata\(/);
   });
 });
