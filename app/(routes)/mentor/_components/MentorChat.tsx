@@ -5,6 +5,7 @@ import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeHighlight from "rehype-highlight";
+import { parseMentorEvents, type MentorStreamEvent } from "@/lib/mentor-stream";
 import {
   Loader2,
   Send,
@@ -181,35 +182,42 @@ export default function MentorChat() {
         const reader = res.body?.getReader();
         const decoder = new TextDecoder();
         let full = "";
+        let buffer = "";
+
+        const applyEvents = (events: MentorStreamEvent[]) => {
+          for (const event of events) {
+            if ("token" in event) {
+              full += event.token;
+              setMessages((prev) => {
+                const copy = [...prev];
+                copy[copy.length - 1] = {
+                  role: "assistant",
+                  content: full,
+                  timestamp: copy[copy.length - 1].timestamp,
+                };
+                return copy;
+              });
+            } else if ("error" in event) {
+              setError(event.error);
+            }
+          }
+        };
 
         if (reader) {
           while (true) {
             const { done, value } = await reader.read();
             if (done) break;
-            const chunk = decoder.decode(value, { stream: true });
-            const lines = chunk.split("\n").filter(Boolean);
-            for (const line of lines) {
-              try {
-                const parsed = JSON.parse(line);
-                if (parsed.token) {
-                  full += parsed.token;
-                  setMessages((prev) => {
-                    const copy = [...prev];
-                    copy[copy.length - 1] = {
-                      role: "assistant",
-                      content: full,
-                      timestamp: copy[copy.length - 1].timestamp,
-                    };
-                    return copy;
-                  });
-                } else if (parsed.error) {
-                  setError(parsed.error);
-                }
-              } catch {
-                // skip
-              }
-            }
+            const decoded = parseMentorEvents(
+              buffer,
+              decoder.decode(value, { stream: true }),
+            );
+            buffer = decoded.rest;
+            applyEvents(decoded.events);
           }
+        }
+
+        if (buffer) {
+          applyEvents(parseMentorEvents(buffer, "\n").events);
         }
       } catch (err: unknown) {
         if (err instanceof Error && err.name !== "AbortError") {
