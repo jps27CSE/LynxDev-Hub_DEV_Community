@@ -142,16 +142,14 @@ export default function AiKeySection() {
   }, [loadCredential]);
 
   const handleProviderChange = (nextId: string) => {
-    const previousProvider = getAiProvider(providerId);
+    if (nextId === providerId) return;
     const nextProvider = getAiProvider(nextId);
     setProviderId(nextId);
-    setModel((current) => {
-      const trimmed = current.trim();
-      if (trimmed === "" || trimmed === previousProvider.defaultModel) {
-        return nextProvider.defaultModel;
-      }
-      return current;
-    });
+    // Model ids are provider-scoped: a model copied from another provider is
+    // rejected upstream (OpenRouter answers 400 "not a valid model ID"), which
+    // used to surface as a generic failure. Switching provider starts from that
+    // provider's default model instead of carrying an id that cannot work.
+    setModel(nextProvider.defaultModel);
     setStatus({ kind: "idle", message: "" });
   };
 
@@ -481,8 +479,46 @@ export default function AiKeySection() {
                   <span className="font-mono">
                     {selectedProvider.defaultModel}
                   </span>
-                  . You can enter any model id this provider supports.
+                  . Pick a suggestion or enter any model id this provider
+                  supports.
                 </p>
+                {selectedProvider.suggestedModels &&
+                  selectedProvider.suggestedModels.length > 0 && (
+                    <div
+                      className="flex flex-wrap gap-1.5 pt-0.5"
+                      role="group"
+                      aria-label="Suggested models"
+                    >
+                      {selectedProvider.suggestedModels.map((suggestion) => {
+                        const active = model.trim() === suggestion.id;
+                        return (
+                          <button
+                            key={suggestion.id}
+                            type="button"
+                            onClick={() => {
+                              setModel(suggestion.id);
+                              setStatus({ kind: "idle", message: "" });
+                            }}
+                            disabled={busy !== null}
+                            aria-pressed={active}
+                            title={suggestion.id}
+                            className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                              active
+                                ? "border-primary/50 bg-primary/15 text-foreground"
+                                : "border-border/50 bg-background text-muted-foreground hover:border-primary/30 hover:text-foreground"
+                            }`}
+                          >
+                            <span>{suggestion.label}</span>
+                            {suggestion.free && (
+                              <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
+                                Free
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
               </div>
             </div>
 

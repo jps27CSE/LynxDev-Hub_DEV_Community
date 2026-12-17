@@ -81,6 +81,7 @@ export type AiErrorCode =
   | "invalid-key"
   | "billing-required"
   | "access-denied"
+  | "request-rejected"
   | "rate-limited"
   | "upstream-error"
   | "network";
@@ -100,6 +101,8 @@ const ERROR_MESSAGES: Readonly<Record<AiErrorCode, string>> = {
     "Your AI provider requires an active billing plan or subscription. Check your billing settings with the provider.",
   "access-denied":
     "Your AI provider denied access. Check that your plan supports the selected model, or choose another model in your profile.",
+  "request-rejected":
+    "Your AI provider does not recognise the selected model. Check the model id in your profile and make sure it belongs to this provider.",
   "rate-limited":
     "Your AI provider is rate limiting requests. Wait a moment and try again.",
   "upstream-error":
@@ -289,11 +292,21 @@ export function feedSse(
  * or the plan does not include the chosen model (403 `tier_not_allowed`).
  * Treating 403 as an invalid key sends the member to replace a key that already
  * works. None of these are retried, which matches `RETRYABLE_STATUS_CODES`.
+ *
+ * 400, 404 and 422 mean the provider refused the request itself. The request
+ * shape is fixed in this module, so the actionable cause is the model id: a
+ * model copied from another provider (OpenRouter answers 400 "not a valid model
+ * ID") or one the provider has retired (404). Collapsing those into
+ * "try again in a moment" tells the member to retry a request that can never
+ * succeed.
  */
 export function mapUpstreamError(status: number): AiErrorCode {
   if (status === 401) return "invalid-key";
   if (status === 402) return "billing-required";
   if (status === 403) return "access-denied";
+  if (status === 400 || status === 404 || status === 422) {
+    return "request-rejected";
+  }
   if (status === 429) return "rate-limited";
   return "upstream-error";
 }

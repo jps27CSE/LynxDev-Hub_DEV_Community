@@ -420,6 +420,19 @@ describe("mapUpstreamError", () => {
     assert.equal(mapUpstreamError(403), "access-denied");
   });
 
+  it("maps 400, 404 and 422 to request-rejected", () => {
+    // OpenRouter returns 400 "not a valid model ID" for a model from another
+    // provider; 404 means the model was removed. The request shape is fixed,
+    // so the actionable cause is the model id, not a transient failure.
+    for (const status of [400, 404, 422]) {
+      assert.equal(
+        mapUpstreamError(status),
+        "request-rejected",
+        String(status),
+      );
+    }
+  });
+
   it("maps 429 to rate-limited", () => {
     assert.equal(mapUpstreamError(429), "rate-limited");
   });
@@ -430,8 +443,8 @@ describe("mapUpstreamError", () => {
     }
   });
 
-  it("maps the rest of the 4xx family to upstream-error", () => {
-    for (const status of [400, 404, 408, 409, 413, 422]) {
+  it("keeps the remaining 4xx family as upstream-error", () => {
+    for (const status of [408, 409, 413]) {
       assert.equal(mapUpstreamError(status), "upstream-error", String(status));
     }
   });
@@ -444,6 +457,7 @@ describe("mapUpstreamError", () => {
         code === "invalid-key" ||
           code === "billing-required" ||
           code === "access-denied" ||
+          code === "request-rejected" ||
           code === "rate-limited" ||
           code === "upstream-error" ||
           code === "network",
@@ -463,6 +477,7 @@ describe("aiErrorMessage", () => {
     "invalid-key": true,
     "billing-required": true,
     "access-denied": true,
+    "request-rejected": true,
     "rate-limited": true,
     "upstream-error": true,
     network: true,
@@ -494,6 +509,13 @@ describe("aiErrorMessage", () => {
     const message = aiErrorMessage("access-denied");
     assert.match(message, /model|plan/i);
     assert.equal(/replace/i.test(message), false);
+  });
+
+  it("request-rejected copy points at the model id, not the key or a transient failure", () => {
+    const message = aiErrorMessage("request-rejected");
+    assert.match(message, /model/i);
+    assert.equal(/replace/i.test(message), false);
+    assert.equal(/try again in a moment/i.test(message), false);
   });
 
   it("never contains key-shaped text or upstream wording", () => {
@@ -653,10 +675,11 @@ describe("streamChat — sanitised failures (D9)", () => {
     // Structural: the class derives its message, so a call site cannot pass
     // upstream text through the constructor.
     for (const [status, code] of [
-      [400, "upstream-error"],
+      [400, "request-rejected"],
       [401, "invalid-key"],
       [402, "billing-required"],
       [403, "access-denied"],
+      [404, "request-rejected"],
       [429, "rate-limited"],
       [500, "upstream-error"],
     ] as const) {

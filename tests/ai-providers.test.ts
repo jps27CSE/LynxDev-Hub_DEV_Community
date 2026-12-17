@@ -373,6 +373,80 @@ describe("ai provider registry — copy and column limits", () => {
   });
 });
 
+describe("ai provider registry — suggested models", () => {
+  it("every suggestion has a usable model id and non-empty label", () => {
+    for (const provider of AI_PROVIDERS) {
+      for (const suggestion of provider.suggestedModels ?? []) {
+        assert.ok(
+          suggestion.id.length > 0,
+          `${provider.id}: empty suggestion id`,
+        );
+        assert.equal(
+          /\s/.test(suggestion.id),
+          false,
+          `${provider.id}: ${suggestion.id} contains whitespace`,
+        );
+        assert.ok(
+          suggestion.id.length <= 80,
+          `${provider.id}: ${suggestion.id} exceeds varchar(80)`,
+        );
+        assert.ok(
+          suggestion.label.trim().length > 0,
+          `${provider.id}: ${suggestion.id} has no label`,
+        );
+        assert.equal(
+          suggestion.label,
+          suggestion.label.trim(),
+          `${provider.id}: ${suggestion.id} label is untrimmed`,
+        );
+      }
+    }
+  });
+
+  it("suggestion ids are unique within a provider", () => {
+    for (const provider of AI_PROVIDERS) {
+      const ids = (provider.suggestedModels ?? []).map((s) => s.id);
+      assert.equal(
+        new Set(ids).size,
+        ids.length,
+        `${provider.id} has duplicate suggestions`,
+      );
+    }
+  });
+
+  it("a provider with suggestions lists its default model", () => {
+    for (const provider of AI_PROVIDERS) {
+      if (!provider.suggestedModels) continue;
+      assert.ok(
+        provider.suggestedModels.some((s) => s.id === provider.defaultModel),
+        `${provider.id}.defaultModel is not among its suggestions`,
+      );
+    }
+  });
+
+  it("OpenRouter marks its :free models as free and offers at least one", () => {
+    const openrouter = AI_PROVIDERS.find((p) => p.id === "openrouter");
+    assert.ok(openrouter);
+    const suggestions = openrouter.suggestedModels ?? [];
+    assert.ok(suggestions.some((s) => s.free === true));
+    for (const suggestion of suggestions) {
+      assert.equal(
+        suggestion.free === true,
+        suggestion.id.endsWith(":free"),
+        `${suggestion.id}: free flag and :free suffix disagree`,
+      );
+    }
+  });
+
+  it("Mistral makes no free claim — its API has no free chat tier", () => {
+    const mistral = AI_PROVIDERS.find((p) => p.id === "mistral");
+    assert.ok(mistral);
+    for (const suggestion of mistral.suggestedModels ?? []) {
+      assert.equal(suggestion.free, undefined, suggestion.id);
+    }
+  });
+});
+
 describe("ai provider registry — D12 module boundary", () => {
   it("config/ai/providers.ts imports nothing (a client component reads it)", () => {
     const source = readFileSync(

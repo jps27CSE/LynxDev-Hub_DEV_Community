@@ -236,6 +236,10 @@ describe("statusForAiTestError", () => {
     assert.equal(statusForAiTestError("access-denied"), 403);
   });
 
+  it("maps request-rejected to 400", () => {
+    assert.equal(statusForAiTestError("request-rejected"), 400);
+  });
+
   it("maps rate-limited to 429", () => {
     assert.equal(statusForAiTestError("rate-limited"), 429);
   });
@@ -253,6 +257,7 @@ describe("statusForAiTestError", () => {
       "invalid-key",
       "billing-required",
       "access-denied",
+      "request-rejected",
       "rate-limited",
       "upstream-error",
       "network",
@@ -271,6 +276,7 @@ describe("aiTestFailureBody", () => {
       "invalid-key",
       "billing-required",
       "access-denied",
+      "request-rejected",
       "rate-limited",
       "upstream-error",
       "network",

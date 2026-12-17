@@ -212,6 +212,7 @@ export function buildTestChatRequest(req: {
  * - invalid-key  -> 400 (user-provided credential is wrong; actionable)
  * - billing-required -> 402 (provider requires a paid/subscribed account)
  * - access-denied -> 403 (key works, but plan/model access is refused)
+ * - request-rejected -> 400 (the provider refused the request; usually the model id)
  * - rate-limited -> 429 (provider rate limit)
  * - upstream-error/network -> 502 (provider unavailable / bad gateway)
  */
@@ -223,6 +224,8 @@ export function statusForAiTestError(code: AiErrorCode): number {
       return 402;
     case "access-denied":
       return 403;
+    case "request-rejected":
+      return 400;
     case "rate-limited":
       return 429;
     case "upstream-error":

@@ -61,6 +61,15 @@ export type AiProviderId =
   | "openrouter"
   | "together";
 
+export type AiModelSuggestion = {
+  /** Exact model id sent upstream. */
+  id: string;
+  /** Short human label shown on the suggestion chip. */
+  label: string;
+  /** True for a free-tier route (OpenRouter's `:free` models). */
+  free?: boolean;
+};
+
 export type AiProvider = {
   id: AiProviderId;
   label: string;
@@ -76,6 +85,13 @@ export type AiProvider = {
   docsUrl: string;
   /** Shown under the field only when the provider has a trap worth stating. */
   note?: string;
+  /**
+   * Curated starting points rendered as chips under the model field. The field
+   * stays free-text — these are suggestions, never an allowlist. Kept static so
+   * the UI needs no key or network call to show them; the docs link is the
+   * source of truth when the catalog changes.
+   */
+  suggestedModels?: readonly AiModelSuggestion[];
 };
 
 const MISTRAL: AiProvider = {
@@ -86,6 +102,14 @@ const MISTRAL: AiProvider = {
   modelPlaceholder: "mistral-large-latest",
   keysUrl: "https://console.mistral.ai/api-keys",
   docsUrl: "https://docs.mistral.ai/models",
+  note: "Mistral's API has no free chat tier. New accounts need API credits or a paid plan before any model will respond.",
+  suggestedModels: [
+    { id: "mistral-large-latest", label: "Mistral Large" },
+    { id: "mistral-medium-latest", label: "Mistral Medium" },
+    { id: "mistral-small-latest", label: "Mistral Small" },
+    { id: "codestral-latest", label: "Codestral" },
+    { id: "ministral-8b-latest", label: "Ministral 8B" },
+  ],
 };
 
 const OPENAI: AiProvider = {
@@ -127,7 +151,27 @@ const OPENROUTER: AiProvider = {
   modelPlaceholder: "anthropic/claude-sonnet-5.5",
   keysUrl: "https://openrouter.ai/keys",
   docsUrl: "https://openrouter.ai/models",
-  note: "Model ids are vendor-prefixed with a slash, e.g. anthropic/claude-sonnet-5.5. Copy the id exactly from the model list.",
+  note: "Model ids are vendor-prefixed with a slash, e.g. anthropic/claude-sonnet-5.5. Free models end in :free and are often busy upstream — pick a paid model if a free one is rate-limited.",
+  suggestedModels: [
+    { id: "anthropic/claude-sonnet-5.5", label: "Claude Sonnet 5.5" },
+    { id: "openai/gpt-4o-mini", label: "GPT-4o mini" },
+    { id: "z-ai/glm-5.3:free", label: "GLM 5.3", free: true },
+    {
+      id: "google/gemma-4-31b-it:free",
+      label: "Gemma 4 31B",
+      free: true,
+    },
+    {
+      id: "nvidia/nemotron-3.5-lightning:free",
+      label: "Nemotron 3.5 Lightning",
+      free: true,
+    },
+    {
+      id: "recursive/flint-v1.1:free",
+      label: "Flint 1.1",
+      free: true,
+    },
+  ],
 };
 
 const TOGETHER: AiProvider = {
