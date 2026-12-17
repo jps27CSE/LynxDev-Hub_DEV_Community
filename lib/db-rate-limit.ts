@@ -8,6 +8,7 @@ const log = createLogger("db-rate-limit");
 
 export type RateLimitScope =
   | "mentor-chat"
+  | "mentor-chat-context"
   | "interview-generate"
   | "user-sync"
   | "enroll"
@@ -23,7 +24,11 @@ export type RateLimitScope =
   | "admin-users-detail"
   | "admin-site-notice"
   | "dsa-progress"
-  | "dsa-task-state";
+  | "dsa-task-state"
+  | "ai-credentials-get"
+  | "ai-credentials-put"
+  | "ai-credentials-delete"
+  | "ai-test";
 
 export type DbRateLimitResult = {
   success: boolean;
@@ -107,7 +112,7 @@ export async function enforceDbRateLimit(
   userId: string,
   scope: RateLimitScope,
   pathname: string,
-  method: "GET" | "POST" | "PATCH",
+  method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
 ): Promise<Response | null> {
   const config = getRateLimitConfig(pathname, method);
   const result = await consumeDbRateLimit(

@@ -166,8 +166,9 @@ DATABASE_URL=
 ADMIN_EMAILS=
 ADMIN_CLERK_IDS=
 
-# AI Mentor (https://console.mistral.ai)
-MISTRAL_API_KEY=
+# AI credential encryption (BYOK — no platform AI key)
+# Generate: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+AI_KEYS_MASTER_KEY=
 
 # Cron (generate with: openssl rand -hex 32)
 CRON_SECRET=
@@ -396,7 +397,7 @@ pnpm exec drizzle-kit migrate
 - `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`
 - `CLERK_SECRET_KEY`
 - `DATABASE_URL`
-- `MISTRAL_API_KEY`
+- `AI_KEYS_MASTER_KEY`
 - `CRON_SECRET`
 
 ### Cron Jobs (`vercel.json`)
