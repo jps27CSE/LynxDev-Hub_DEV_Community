@@ -94,7 +94,8 @@ Each line has a test in Task 1 or Task 2.
 |---|---|---|
 | `lib/mentor-context.ts` | create | Pure ref grammar, prompt sanitiser, truncation. Zero imports. |
 | `tests/mentor-context.test.ts` | create | Pins the grammar, caps, round-trip, and the review-focus inputs. |
-| `lib/mentor-context-data.ts` | create | Server-only resolver: ref → `{ label, href, text } \| null`. |
+| `lib/mentor-context-resolve.ts` | create | Resolver logic (no `server-only`, so tests can import it): ref → `{ label, href, text } \| null`. |
+| `lib/mentor-context-data.ts` | create | Server-only boundary (`import "server-only"`) re-exporting the resolver; the same split as `lib/crypto/seal.ts` + `lib/crypto/secrets.ts`. |
 | `tests/mentor-context-data.test.ts` | create | Structural: resolves real content, never reads a request, uses the pure cap. |
 | `app/api/mentor/chat/route.ts` | modify | Optional `context` field; resolve + append to system prompt. |
 | `tests/mentor-context-route.test.ts` | create | Structural: the route parses the ref and never accepts raw text. |
@@ -244,6 +245,7 @@ Expected: all green. **Stop here for manual verification.**
 ### Task 2: Server resolver
 
 **Files:**
+- Create: `lib/mentor-context-resolve.ts`
 - Create: `lib/mentor-context-data.ts`
 - Test: `tests/mentor-context-data.test.ts`
 
@@ -278,9 +280,11 @@ Expected: all green. **Stop here for manual verification.**
 - **Structural:** the source imports `truncateMentorContext` and contains no
   `req`, `headers(`, `searchParams`, or `cookies(` — the resolver must not read
   a request.
-- **Structural:** the file imports only `@/lib/course-data`,
-  `@/lib/problem-data`, `@/config/dsa/registry`, `@/lib/mentor-context`, and
-  `server-only` — no component and no `config/db`.
+- **Structural:** the resolver imports only `@/lib/course-data`,
+  `@/lib/problem-data`, `@/config/dsa/registry`, `@/lib/mentor-context` — no
+  component and no `config/db`; `lib/mentor-context-data.ts` contains only
+  `import "server-only"` and the re-export. Comments are stripped before the
+  check so the doc comment can name the traps.
 
 Pick the real problem key by reading `config/problems/` at implementation time;
 do not hardcode a guess.
@@ -290,7 +294,25 @@ do not hardcode a guess.
 Run: `node --import tsx --test tests/mentor-context-data.test.ts`
 Expected: FAIL — module not found.
 
-- [ ] **Step 3: Implement the resolver**
+- [x] **Step 3: Implement the resolver** — delivered 2026-12-18 with two
+  deviations from the notes below:
+  1. **Split for `server-only`.** `server-only` throws under
+     `node --import tsx --test` (no `react-server` condition), so the logic
+     lives in `lib/mentor-context-resolve.ts` and `lib/mentor-context-data.ts`
+     is the guarded re-export — the same split as `lib/crypto/seal.ts` +
+     `lib/crypto/secrets.ts`.
+  2. **Injectable course/problem loaders for the lesson branch** (second
+     parameter, defaults to the real functions). `npm test` runs with no
+     `DATABASE_URL`, so the "course deleted" and lesson-formatting cases use
+     fakes; a real DB query would make the suite depend on TiDB.
+  3. **Problem `href` strips `db:`** for in-house keys (`db:42` →
+     `/problems/42`), matching `keyToUrl` in `ProblemWorkspace.tsx`; the note
+     below's `/problems/${problem.key}` was wrong for in-house rows.
+
+Also added `resolveMentorContextLabel` as a thunk-based entry so the chip
+lookup never evaluates the 4 KB prose assembly (tested with a throwing getter).
+
+The original implementation notes:
 
 - Add `import "server-only";` at the top (the same guard `lib/ai/secrets.ts`
   uses) so a client import fails at build rather than bundling mysql2.
