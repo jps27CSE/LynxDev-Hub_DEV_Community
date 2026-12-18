@@ -32,6 +32,7 @@ import {
   streamChatWithRetry,
 } from "@/lib/mentor";
 import type { Message } from "@/lib/mentor";
+import { encodeMentorEvent } from "@/lib/mentor-stream";
 
 const MessageSchema = z.object({
   message: z.string().min(1).max(10000),
@@ -237,7 +238,7 @@ export async function POST(req: Request) {
 
             for (const delta of deltas) {
               controller.enqueue(
-                encoder.encode(JSON.stringify({ token: delta })),
+                encoder.encode(encodeMentorEvent({ token: delta })),
               );
             }
           }
@@ -246,12 +247,12 @@ export async function POST(req: Request) {
             const { deltas } = feedSse(buffer, "\n");
             for (const delta of deltas) {
               controller.enqueue(
-                encoder.encode(JSON.stringify({ token: delta })),
+                encoder.encode(encodeMentorEvent({ token: delta })),
               );
             }
           }
 
-          controller.enqueue(encoder.encode(JSON.stringify({ done: true })));
+          controller.enqueue(encoder.encode(encodeMentorEvent({ done: true })));
           controller.close();
         } catch (err: unknown) {
           let safeMessage = GENERIC_AI_ERROR_MESSAGE;
@@ -265,7 +266,7 @@ export async function POST(req: Request) {
           });
 
           controller.enqueue(
-            encoder.encode(JSON.stringify({ error: safeMessage })),
+            encoder.encode(encodeMentorEvent({ error: safeMessage })),
           );
           controller.close();
         }
