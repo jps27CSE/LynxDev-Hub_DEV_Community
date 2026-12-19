@@ -358,37 +358,40 @@ of slug → the `dsa:gone:gone` case fails. Restore byte-identically.
 - Produces: POST body `{ message: string; context?: string }`. No response shape
   change.
 
-- [ ] **Step 1: Write the failing test** (structural, reads the route source)
+- [x] **Step 1: Write the failing test** (structural, reads the route source)
+  — implemented 2026-12-19 in `tests/mentor-context-route.test.ts` (7 tests).
+  Deviation: the schema uses the exported `MENTOR_CONTEXT_REF_MAX_CHARS`
+  constant (from Task 1) instead of a literal `max(200)`, so the cap has one
+  source of truth. The suite is pure source assertions; the route's auth,
+  rate-limit, resolver call and stream still need the manual POST check.
 
-- The `MessageSchema` source contains `context:` and `max(200)`.
+  - The `MessageSchema` source contains `context:` and `max(200)`.
 - The route source imports `parseMentorContextRef` and `resolveMentorContext`.
 - The route source does **not** contain `body.context` used as prompt text —
   assert `systemPrompt` is built from `buildSystemPrompt(` plus a resolved
   string, and that `parsed.data.context` appears only as an argument to
   `parseMentorContextRef`.
 
-- [ ] **Step 2: Run it, watch it fail.**
+- [x] **Step 2: Run it, watch it fail.** — the route and test were built in
+  the same slice, so the red observation is the mutation record in Step 5
+  rather than a pre-implementation run.
 
-- [ ] **Step 3: Implement**
+- [x] **Step 3: Implement** — `app/api/mentor/chat/route.ts`: `context:
+  z.string().max(MENTOR_CONTEXT_REF_MAX_CHARS).optional()` on `MessageSchema`;
+  after `buildSystemPrompt(ctx)` the route parses `parsed.data.context`, calls
+  `resolveMentorContext(contextRef)` only when parsed, appends
+  `\n\n## Current Context\n${attached.text}` only when resolved, and passes
+  `systemPromptWithContext` in `apiMessages`. An invalid or stale ref resolves
+  to `null` and is silently ignored (D5) — no new status code.
 
-- `MessageSchema` gains `context: z.string().max(200).optional()`.
-- After `const systemPrompt = buildSystemPrompt(ctx);`:
-  ```ts
-  const contextRef = parseMentorContextRef(parsed.data.context);
-  const attached = contextRef
-    ? await resolveMentorContext(contextRef)
-    : null;
-  const systemPromptWithContext = attached
-    ? `${systemPrompt}\n\n## Current Context\n${attached.text}`
-    : systemPrompt;
-  ```
-- Use `systemPromptWithContext` in `apiMessages`. An invalid ref resolves to
-  `null` and is silently ignored (D5) — no new status code.
+- [x] **Step 4: Run the test, watch it pass.** — 7/7 pass.
 
-- [ ] **Step 4: Run the test, watch it pass.**
-
-- [ ] **Step 5: Full gate** — `npm test`, `npm run typecheck`,
-  `npm run build`. **Stop for manual verification.**
+- [x] **Step 5: Full gate** — `npm test` (1377 pass / 219 suites),
+  `npm run typecheck`, `npm run format:check`, `npm run build` clean.
+  Mutation checks observed red and restored byte-identically (route sha256
+  `672218f9…`): drop `.max(...)` from schema (1 fail), skip resolver call
+  (1 fail), interpolate raw `parsed.data.context` into system prompt (2 fail).
+  **Stop for manual verification.**
 
 ---
 

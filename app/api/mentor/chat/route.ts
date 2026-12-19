@@ -32,10 +32,16 @@ import {
   streamChatWithRetry,
 } from "@/lib/mentor";
 import type { Message } from "@/lib/mentor";
+import {
+  parseMentorContextRef,
+  MENTOR_CONTEXT_REF_MAX_CHARS,
+} from "@/lib/mentor-context";
+import { resolveMentorContext } from "@/lib/mentor-context-data";
 import { encodeMentorEvent } from "@/lib/mentor-stream";
 
 const MessageSchema = z.object({
   message: z.string().min(1).max(10000),
+  context: z.string().max(MENTOR_CONTEXT_REF_MAX_CHARS).optional(),
 });
 
 const log = createLogger("mentor-chat");
@@ -207,8 +213,17 @@ export async function POST(req: Request) {
 
     const systemPrompt = buildSystemPrompt(ctx);
 
+    // The ref names content; the route resolves the text server-side so a
+    // tampered body can choose which content is attached, never add its own
+    // instructions. A malformed or stale ref resolves to null and is ignored.
+    const contextRef = parseMentorContextRef(parsed.data.context);
+    const attached = contextRef ? await resolveMentorContext(contextRef) : null;
+    const systemPromptWithContext = attached
+      ? `${systemPrompt}\n\n## Current Context\n${attached.text}`
+      : systemPrompt;
+
     const apiMessages: Message[] = [
-      { role: "system", content: systemPrompt },
+      { role: "system", content: systemPromptWithContext },
       { role: "user", content: message },
     ];
 
