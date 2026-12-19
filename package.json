@@ -12,6 +12,7 @@
     "check:system-design": "tsx scripts/check-system-design.ts",
     "check:dsa": "tsx scripts/check-dsa.ts",
     "check:migrations": "tsx scripts/check-migration-drift.ts",
+    "check:lighthouse": "lhci autorun",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
@@ -82,6 +83,7 @@
     "esbuild": "^0.25.4"
   },
   "devDependencies": {
+    "@lhci/cli": "^0.18.0",
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",

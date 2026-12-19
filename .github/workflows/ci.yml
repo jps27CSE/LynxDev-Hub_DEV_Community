@@ -89,3 +89,29 @@ jobs:
       # registry. Same post-build dependency as the blog TOC check above.
       - name: System design check
         run: npm run check:system-design
+
+      # MUST run after Build: lhci starts the production server itself and
+      # audits three public routes (3 runs each, median scored). Hard
+      # production-level gate: >= 90 in all four categories. This is
+      # deliberately red today and blocks merges until the known scores are
+      # fixed (medians at adoption: performance 71 / 87 / 85,
+      # best-practices 73; accessibility 96; SEO 100). Best-practices is held
+      # down by the local Clerk dev key (handshake redirect + third-party
+      # cookie) and Vercel's injected /_vercel scripts 404ing under
+      # `next start`; performance is held down by the Clerk handshake and
+      # render-blocking CSS. Reports are written to .lighthouseci/ and
+      # uploaded as a CI artifact even on failure.
+      #
+      # A red job does not block merges by itself: mark the `quality` check as
+      # required in the branch protection rule for master/development-branch.
+      - name: Lighthouse CI
+        run: npm run check:lighthouse
+
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci
+          if-no-files-found: ignore
+          retention-days: 14
