@@ -17,6 +17,7 @@ import { MonacoEditor } from "@/components/editor/MonacoEditor";
 import { EditorToolbar } from "@/components/editor/EditorToolbar";
 import { OutputPane } from "@/components/editor/OutputPane";
 import { useCodeEditor } from "@/hooks/useCodeEditor";
+import { AskMentorButton } from "@/components/mentor/AskMentorButton";
 import type { WorkspaceProblem } from "@/lib/problem-data";
 
 type ProblemPaneProps = {
@@ -130,6 +131,10 @@ export function ProblemPane({
             >
               <ChevronRight className="w-4 h-4" />
             </Button>
+            <AskMentorButton
+              contextRef={`problem:${problem.key}`}
+              prompt="Help me approach this problem."
+            />
             <Button
               variant="outline"
               size="sm"

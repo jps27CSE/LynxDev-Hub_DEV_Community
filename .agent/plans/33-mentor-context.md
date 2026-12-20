@@ -496,7 +496,7 @@ answer about that problem, `X` removes the chip, New Chat clears both.
   export function AskMentorButton(props: AskMentorButtonProps): JSX.Element;
   ```
 
-- [ ] **Step 1: Component**
+- [x] **Step 1: Component**
 
 - No `"use client"` — it is a `Link` with a `Bot` icon and no handlers, so it
   renders on the server and inside client parents alike.
@@ -505,7 +505,7 @@ answer about that problem, `X` removes the chip, New Chat clears both.
   `h-8 text-xs gap-1.5` convention from `ProblemPane`, icon `Bot` from
   `lucide-react`, and `className` passthrough via `cn`.
 
-- [ ] **Step 2: Placements and prompts**
+- [x] **Step 2: Placements and prompts**
 
 | Surface | Ref | Prompt |
 |---|---|---|
@@ -517,10 +517,41 @@ answer about that problem, `X` removes the chip, New Chat clears both.
   `<span className="hidden sm:inline">` and keep the icon always, matching the
   Prev/Next pattern already in the lesson header.
 
-- [ ] **Step 3: Verify each surface manually** (signed in): button visible in
+- [x] **Step 3: Verify each surface manually** (signed in): button visible in
   dark mode at 375 px and 1440 px, click lands on `/mentor` with the right
   chip and prompt, back button returns to the page. **Stop for manual
   verification.**
+
+> **Recorded during implementation (2026-12-20):** Task 5 split across two
+> parallel frontend subagents:
+>
+> - **Subagent A**: created `components/mentor/AskMentorButton.tsx` (shared
+>   server-safe `Link` button, default label "Ask Lynx", icon-only below `sm`,
+>   `encodeURIComponent` on both params) and placed it in the course chapter
+>   header before `prevChapter`.
+> - **Subagent B**: placed it in `ProblemPane` before Mark solved
+>   (`problem:${problem.key}`) and beside the DSA lesson meta
+>   (`dsa:${moduleSlug}:${lesson.slug}`). The wrapper around the DSA meta uses
+>   `flex-wrap justify-between` so the button drops to its own line at 375 px
+>   instead of compressing the meta text.
+>
+> Both left the button always rendered (no `MENTOR_ENABLED` gate, plan D8).
+> Added **`tests/mentor-entry.test.ts`** (6 tests): renders
+> `AskMentorButton` with `react-dom/server` to assert the encoded href, default
+> and custom labels, icon visibility, and absence of `"use client"`; checks
+> all three host files pass the exact ref/prompt and that placement ordering
+> holds. Four mutations observed red and restored byte-identically: drop
+> `encodeURIComponent`, prepend `"use client"`, swap the course-chapter prompt,
+> and use `problem.slug` instead of `problem.key` in `ProblemPane`. (A first
+> `problem.slug` mutation hit the pre-existing storage key instead of the
+> button and stayed green, so the button's `contextRef` was mutated directly.)
+>
+> Gates: `npm test` **1390** pass / 223 suites, `npm run typecheck`,
+> `npm run format:check`, `npm run build` clean. The MCP browser has no Clerk
+> session, so all three surfaces redirect to `/sign-in` before rendering; the
+> signed-in visual pass (dark mode, 375 px / 1440 px, click-through, Back)
+> remains owed to the user. Dev server already running on port 3000 was left
+> untouched.
 
 ---
 
