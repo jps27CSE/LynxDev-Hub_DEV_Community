@@ -22,6 +22,7 @@ import {
   Clock,
   ExternalLink,
   KeyRound,
+  X,
 } from "lucide-react";
 
 const quickActions = [
@@ -57,9 +58,18 @@ function formatTime(ts: number) {
   });
 }
 
-export default function MentorChat() {
+type MentorChatProps = {
+  initialPrompt?: string;
+  entryContext?: { ref: string; label: string; href: string } | null;
+};
+
+export default function MentorChat({
+  initialPrompt,
+  entryContext,
+}: MentorChatProps = {}) {
   const [messages, setMessages] = useState<Message[]>([]);
-  const [input, setInput] = useState("");
+  const [input, setInput] = useState(initialPrompt ?? "");
+  const [attachedContext, setAttachedContext] = useState(entryContext ?? null);
   const [streaming, setStreaming] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hasAiCredential, setHasAiCredential] = useState<boolean | null>(null);
@@ -152,7 +162,10 @@ export default function MentorChat() {
         const res = await fetch("/api/mentor/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: msg.trim() }),
+          body: JSON.stringify({
+            message: msg.trim(),
+            ...(attachedContext ? { context: attachedContext.ref } : {}),
+          }),
           signal: controller.signal,
         });
 
@@ -228,7 +241,7 @@ export default function MentorChat() {
         abortRef.current = null;
       }
     },
-    [streaming, hasAiCredential],
+    [streaming, hasAiCredential, attachedContext],
   );
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -241,6 +254,8 @@ export default function MentorChat() {
   const newChat = () => {
     setMessages([]);
     setError("");
+    setInput("");
+    setAttachedContext(null);
     inputRef.current?.focus();
   };
 
@@ -540,28 +555,48 @@ export default function MentorChat() {
               </div>
 
               {/* Input */}
-              <div className="shrink-0 mt-4 flex items-end gap-2 border border-border/50 rounded-2xl bg-card p-2 focus-within:border-primary/40 transition-colors">
-                <input
-                  ref={inputRef}
-                  type="text"
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  onKeyDown={handleKeyDown}
-                  placeholder="Ask Lynx anything..."
-                  disabled={streaming}
-                  className="flex-1 bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground/60 disabled:opacity-50"
-                />
-                <button
-                  onClick={() => sendMessage(input)}
-                  disabled={!input.trim() || streaming}
-                  className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
-                >
-                  {streaming ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
-                </button>
+              <div className="shrink-0 mt-4 space-y-2">
+                {attachedContext && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-border/50 bg-card px-3 py-2 text-xs">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <BookOpen className="h-3.5 w-3.5 shrink-0 text-primary" />
+                      <span className="truncate font-medium">
+                        {attachedContext.label}
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAttachedContext(null)}
+                      aria-label="Remove attached context"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                )}
+                <div className="flex items-end gap-2 border border-border/50 rounded-2xl bg-card p-2 focus-within:border-primary/40 transition-colors">
+                  <input
+                    ref={inputRef}
+                    type="text"
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    onKeyDown={handleKeyDown}
+                    placeholder="Ask Lynx anything..."
+                    disabled={streaming}
+                    className="flex-1 bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground/60 disabled:opacity-50"
+                  />
+                  <button
+                    onClick={() => sendMessage(input)}
+                    disabled={!input.trim() || streaming}
+                    className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shrink-0"
+                  >
+                    {streaming ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
               </div>
             </>
           )}

@@ -412,7 +412,7 @@ of slug → the `dsa:gone:gone` case fails. Restore byte-identically.
   };
   ```
 
-- [ ] **Step 1: Page**
+- [x] **Step 1: Page**
 
 - Signature becomes
   `MentorPage({ searchParams }: { searchParams: Promise<{ context?: string; prompt?: string }> })`.
@@ -425,7 +425,7 @@ of slug → the `dsa:gone:gone` case fails. Restore byte-identically.
   (Bind `ref` to a const so no non-null assertion is needed.)
 - Nothing else changes: auth redirect and `MENTOR_ENABLED` gate stay first.
 
-- [ ] **Step 2: Chat component**
+- [x] **Step 2: Chat component**
 
 - Accept the props with defaults.
 - `useState(initialPrompt ?? "")` for the input.
@@ -442,13 +442,37 @@ of slug → the `dsa:gone:gone` case fails. Restore byte-identically.
 - Add `context` to the `sendMessage` dependency array; `npm run lint`/`tsc`
   will flag a missing one.
 
-- [ ] **Step 3: Verify**
+- [x] **Step 3: Verify**
 
 Run: `npm run typecheck`, `npm run build`.
 Manual: open `/mentor?context=problem:two-sum&prompt=Help%20me%20approach%20this.`
 Expected: input pre-filled, chip shows the problem title, sending produces an
 answer about that problem, `X` removes the chip, New Chat clears both.
 **Stop for manual verification.**
+
+> **Recorded during implementation (2026-12-20):** implemented as written,
+> with two additions:
+>
+> 1. **Structural test** `tests/mentor-context-ui.test.ts` (7 tests) pins the
+>    wiring that no renderer can observe here: page awaits `searchParams` after
+>    the auth/flag gates, sanitises the prompt, uses the guarded label resolver
+>    and reformats the canonical ref; chat initialises from props, sends only
+>    `attachedContext.ref` in the POST body, lists `attachedContext` in the
+>    `sendMessage` dependency array, renders the chip's `aria-label` remove
+>    button, and clears messages, input and context in `newChat`. Three
+>    mutations observed red (send label instead of ref, drop `setAttachedContext(null)`
+>    from `newChat`, drop `attachedContext` from the deps) and restored
+>    byte-identically (sha256 `945e799b…b7715c`). Green does not prove the
+>    browser renders the chip — that stays manual.
+> 2. **`newChat()` clears the input as well** (`setInput("")`), which the plan's
+>    acceptance required but the Step 2 note only named for the chip.
+>
+> Gates: `npm test` 1384 pass / 221 suites, `npm run typecheck`,
+> `npm run format:check`, `npm run build` clean; `/mentor` remains `ƒ`
+> (dynamic). Built app checked in Chrome via chrome-devtools MCP while signed
+> out: `/mentor?...` 307s to `/sign-in`, as expected. Signed-in chip/send/New
+> Chat verification is still owed to the user (no Clerk session available to
+> the agent).
 
 ---
 
