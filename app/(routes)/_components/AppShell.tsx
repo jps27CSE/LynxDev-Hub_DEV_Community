@@ -12,19 +12,21 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   /**
-   * Two surfaces fill the viewport with their own scroll container and have no
+   * Surfaces that fill the viewport with their own scroll container and have no
    * free corner for a fixed 40px button:
    *
    * - the system-design build task (resizable panels, no margin to spare),
    * - the DSA lesson (a third column of contents links ends at the bottom-right
    *   of the viewport, exactly where the button floats).
+   * - the mentor chat (its fixed composer occupies the bottom-right corner).
    *
    * They opt out instead of padding content out from under a control that has
    * nothing to do with the page.
    */
   const isFullViewportWorkspace =
     /\/system-design\/[^/]+\/task(?:\/|$)/.test(pathname ?? "") ||
-    /\/dsa\/[^/]+\/lesson\/[^/]+(?:\/|$)/.test(pathname ?? "");
+    /\/dsa\/[^/]+\/lesson\/[^/]+(?:\/|$)/.test(pathname ?? "") ||
+    /\/mentor(?:\/|$)/.test(pathname ?? "");
 
   useEffect(() => {
     try {
