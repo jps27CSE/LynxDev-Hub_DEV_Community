@@ -561,12 +561,20 @@ answer about that problem, `X` removes the chip, New Chat clears both.
 - Create: `diagrams/32-mentor-context.md` (via the **feature-diagram** skill)
 - Modify: `.agent/feature-tracker.md` — one line under 3.3
 
-- [ ] **Step 1:** Generate the diagram: the click → URL → page resolve → chip →
+- [x] **Step 1:** Generate the diagram: the click → URL → page resolve → chip →
   POST → route resolve → system prompt → provider stream, plus the rejected-ref
   decision branch and the truncation gate.
-- [ ] **Step 2:** Add the tracker line naming the three surfaces, the ref
+- [x] **Step 2:** Add the tracker line naming the three surfaces, the ref
   grammar, and the caps. Do not mark 3.3 "Done" — the manual browser matrix
   from plans 31/32 is still owed.
+
+> **Recorded during implementation (2026-12-21):** `diagrams/32-mentor-context.md`
+> created via the feature-diagram skill with four sections — entry surfaces and
+> page chip, mount GET + BYOK gate, send/POST resolve + stream, and a
+> ref-acceptance/truncation decision flowchart — plus the chip/follow-up/X/New
+> Chat flow. Tracker 3.3 note names the three surfaces, ref grammar, caps and
+> diagram; status left as-is (not re-marked verified) because the signed-in
+> browser matrix is still owed. All changes remain uncommitted.
 
 ---
 
