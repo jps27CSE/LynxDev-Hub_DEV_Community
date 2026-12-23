@@ -20,7 +20,7 @@
   <br>
   <a href="https://github.com/vercel/next.js/actions"><img src="https://github.com/jps27CSE/LynxDev-Hub_DEV_Community/actions/workflows/ci.yml/badge.svg" alt="CI Status"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green" alt="MIT License"></a>
-  <a href="https://github.com/jps27CSE/LynxDev-Hub_DEV_Community"><img src="https://img.shields.io/badge/Version-3.2.0-blue" alt="Version 3.2.0"></a>
+  <a href="https://github.com/jps27CSE/LynxDev-Hub_DEV_Community"><img src="https://img.shields.io/badge/Version-3.5.0-blue" alt="Version 3.5.0"></a>
 </p>
 
 ---
@@ -29,7 +29,7 @@
 
 **LynxDev** is a free, open-source developer community and learning platform built for web developers at every stage — from learning the basics to preparing for senior interviews.
 
-We believe high-quality developer education shouldn't cost a fortune. Every feature runs on **free-tier infrastructure** (Vercel, TiDB Cloud, Clerk, Mistral AI) with **zero vendor lock-in**. We ship incrementally, measure everything, and document our architecture decisions so you can learn from our mistakes.
+We believe high-quality developer education shouldn't cost a fortune. Every feature runs on **free-tier infrastructure** (Vercel, TiDB Cloud, Clerk, and your own AI provider key) with **zero vendor lock-in**. We ship incrementally, measure everything, and document our architecture decisions so you can learn from our mistakes.
 
 **Target audience:** Junior to mid-level web developers, bootcamp graduates, self-taught developers, and anyone preparing for technical interviews.
 
@@ -55,23 +55,24 @@ We believe high-quality developer education shouldn't cost a fortune. Every feat
 | 🧩 **DSA Problems**     | `/problems/*`                       | 220+ problems, Monaco editor, run-only execution                   |
 | 🏗️ **System Design**    | `/system-design/*`                  | 15 modules, interactive canvas, traffic simulation, 14 build tasks |
 | 📝 **Engineering Blog** | `/blog/*`                           | 5 deep technical posts, SEO, OG images, TOC                        |
+| 🤖 **AI Mentor**        | `/mentor`                           | Bring-your-own-key chat with in-context Ask Lynx entry             |
 | ⚙️ **Admin Panel**      | `/admin/*`                          | Users, feedback, site notices, site-wide banners                   |
 
 ---
 
 ## Tech Stack
 
-| Layer             | Choice                                | Why                                          |
-| ----------------- | ------------------------------------- | -------------------------------------------- |
-| **Framework**     | Next.js 16 (App Router)               | Server Components, Server Actions, Turbopack |
-| **UI**            | React 19, Tailwind v4, shadcn/ui (NY) | Modern, accessible, composable               |
-| **Auth**          | Clerk                                 | Free tier, middleware, org support           |
-| **Database**      | TiDB Cloud (MySQL) + Drizzle ORM      | Serverless, free tier, type-safe             |
-| **AI**            | Mistral AI                            | Streaming chat, free tier                    |
-| **Editor**        | Monaco Editor                         | VS Code engine, sandboxed iframe             |
-| **UI Primitives** | Radix UI + shadcn/ui (NY)             | Accessible, composable, themeable            |
-| **Testing**       | `node:test` + `tsx`                   | Zero deps, `@/` aliases, 45 tests            |
-| **CI/CD**         | GitHub Actions                        | 7-step pipeline, audit + drift gates         |
+| Layer             | Choice                                 | Why                                          |
+| ----------------- | -------------------------------------- | -------------------------------------------- |
+| **Framework**     | Next.js 16 (App Router)                | Server Components, Server Actions, Turbopack |
+| **UI**            | React 19, Tailwind v4, shadcn/ui (NY)  | Modern, accessible, composable               |
+| **Auth**          | Clerk                                  | Free tier, middleware, org support           |
+| **Database**      | TiDB Cloud (MySQL) + Drizzle ORM       | Serverless, free tier, type-safe             |
+| **AI**            | Bring your own key (OpenAI-compatible) | Streaming chat, six providers, encrypted     |
+| **Editor**        | Monaco Editor                          | VS Code engine, sandboxed iframe             |
+| **UI Primitives** | Radix UI + shadcn/ui (NY)              | Accessible, composable, themeable            |
+| **Testing**       | `node:test` + `tsx`                    | Zero deps, `@/` aliases, 45 tests            |
+| **CI/CD**         | GitHub Actions                         | 7-step pipeline, audit + drift gates         |
 
 ---
 

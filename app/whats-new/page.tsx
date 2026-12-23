@@ -4,16 +4,20 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Bot,
   BrainCircuit,
   Code2,
   Database,
   FileCheck2,
   FileUser,
+  KeyRound,
   ListChecks,
   Lock,
   LucideIcon,
   Map,
+  MessageSquareText,
   Network,
+  PanelBottom,
   Printer,
   ShieldCheck,
   Sparkles,
@@ -44,6 +48,10 @@ const iconMap: Record<string, LucideIcon> = {
   FileCheck2,
   Printer,
   Lock,
+  Bot,
+  KeyRound,
+  MessageSquareText,
+  PanelBottom,
 };
 
 const accentMap: Record<string, { accent: string; glow: string }> = {
@@ -106,6 +114,22 @@ const accentMap: Record<string, { accent: string; glow: string }> = {
   Lock: {
     accent: "text-lime-400",
     glow: "bg-lime-400/10 shadow-[0_0_20px_rgba(163,230,53,0.2)]",
+  },
+  Bot: {
+    accent: "text-fuchsia-400",
+    glow: "bg-fuchsia-400/10 shadow-[0_0_20px_rgba(232,121,249,0.2)]",
+  },
+  KeyRound: {
+    accent: "text-amber-400",
+    glow: "bg-amber-400/10 shadow-[0_0_20px_rgba(251,191,36,0.2)]",
+  },
+  MessageSquareText: {
+    accent: "text-fuchsia-400",
+    glow: "bg-fuchsia-400/10 shadow-[0_0_20px_rgba(232,121,249,0.2)]",
+  },
+  PanelBottom: {
+    accent: "text-cyan-400",
+    glow: "bg-cyan-400/10 shadow-[0_0_20px_rgba(34,211,238,0.2)]",
   },
 };
 
@@ -227,9 +251,9 @@ export default function WhatsNewPage() {
 
         <div className="mt-12 flex flex-col sm:flex-row items-center justify-center gap-3">
           <Button asChild size="lg" className="w-full sm:w-auto">
-            <Link href="/cv-builder">
-              <FileUser className="w-4 h-4" />
-              Build your CV
+            <Link href="/mentor">
+              <Bot className="w-4 h-4" />
+              Open AI Mentor
             </Link>
           </Button>
           <Button

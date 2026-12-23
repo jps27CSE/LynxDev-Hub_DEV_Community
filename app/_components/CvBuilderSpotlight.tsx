@@ -144,14 +144,12 @@ function CvBuilderSpotlight() {
     <FeatureSpotlight
       id="cv-builder"
       kicker="cv-builder"
-      badge="new in v3.2"
       title="A CV that passes the parser and reads well to the recruiter."
       highlight="passes the parser"
       description="Resume parsers reject the layout tricks that designers love. The CV Builder writes the opposite: one column of real text with standard headings, checked as you type, printed at true paper size."
       points={points}
       pointsColumns={2}
       cta={{ label: "Open the CV Builder", href: "/cv-builder" }}
-      primaryCta
       footnote={
         <>
           <FileText className="mb-0.5 mr-1 inline h-3.5 w-3.5 text-cyan-400" />4

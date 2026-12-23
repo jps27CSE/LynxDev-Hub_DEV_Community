@@ -7,8 +7,10 @@ import {
   Database,
   FileDown,
   Gauge,
+  KeyRound,
   ListChecks,
   Map as MapIcon,
+  MessageSquareText,
   Network,
   Play,
   Route,
@@ -48,6 +50,47 @@ function MockFrame({ label, right, rightClass, children }: MockFrameProps) {
         </div>
       </div>
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* AI Mentor                                                                   */
+/* -------------------------------------------------------------------------- */
+
+function MentorMock() {
+  return (
+    <MockFrame
+      label="~/mentor — ask lynx"
+      right="streaming"
+      rightClass="text-fuchsia-400"
+    >
+      <div className="rounded-lg border border-white/[0.06] bg-white/[0.02] p-3">
+        <div className="flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded border border-cyan-400/25 bg-cyan-400/[0.06] px-1.5 py-0.5 font-mono text-[9.5px] text-cyan-300">
+            <BookOpen className="h-3 w-3" />
+            Chapter 5 · React Patterns
+          </span>
+          <span className="font-mono text-[9px] text-slate-600">context</span>
+        </div>
+        <p className="mt-2.5 text-[12px] leading-snug text-slate-200">
+          Walk me through this chapter.
+        </p>
+      </div>
+      <div className="mt-2 rounded-lg border border-white/[0.06] bg-black/30 p-3">
+        <p className="font-mono text-[9.5px] text-fuchsia-300">lynx</p>
+        <p className="mt-1.5 font-mono text-[10px] leading-relaxed text-slate-400">
+          This chapter is about composition. Start with the props boundary, then
+          compare it with inheritance...
+        </p>
+        <p className="mt-2 font-mono text-[9px] text-slate-600">
+          streaming · your key · server-resolved context
+        </p>
+      </div>
+      <p className="mt-3 font-mono text-[10px] text-slate-500">
+        <span className="text-lime-400">✔</span> 6 providers · 1 click from any
+        lesson
+      </p>
+    </MockFrame>
   );
 }
 
@@ -358,11 +401,13 @@ function RoadmapsMock() {
 type Row = {
   id: string;
   kicker: string;
+  badge?: string;
   title: string;
   highlight: string;
   description: string;
   points: SpotlightPoint[];
   cta: { label: string; href: string };
+  primaryCta?: boolean;
   footnote: React.ReactNode;
   visual: React.ReactNode;
   reverse?: boolean;
@@ -370,6 +415,45 @@ type Row = {
 };
 
 const rows: Row[] = [
+  {
+    id: "mentor",
+    kicker: "ai-mentor",
+    badge: "new in v3.5",
+    title: "A mentor that knows the page you're reading.",
+    highlight: "knows the page",
+    description:
+      "Bring your own AI provider key and ask Lynx for help without leaving the lesson. One click from a chapter, a DSA problem or a DSA lesson opens the mentor with a question already typed and the context attached.",
+    points: [
+      {
+        title: "Bring your own key",
+        description:
+          "Connect Mistral, OpenAI, Groq, DeepSeek, OpenRouter or Together AI. Keys are encrypted at rest and never shown back to the browser.",
+        icon: KeyRound,
+        accent: "text-amber-400",
+        glow: "bg-amber-400/10",
+      },
+      {
+        title: "Ask Lynx in context",
+        description:
+          "A button on chapters, problems and DSA lessons pre-fills the question and attaches a context chip that follows every follow-up turn.",
+        icon: MessageSquareText,
+        accent: "text-fuchsia-400",
+        glow: "bg-fuchsia-400/10",
+      },
+      {
+        title: "Server-resolved, never client-injected",
+        description:
+          "The browser sends only a short content ref. The server resolves the label and context text, so a tampered query string cannot steer the prompt.",
+        icon: ShieldCheck,
+        accent: "text-emerald-400",
+        glow: "bg-emerald-400/10",
+      },
+    ],
+    cta: { label: "Open AI Mentor", href: "/mentor" },
+    primaryCta: true,
+    footnote: "6 providers · in-context entry · streaming chat",
+    visual: <MentorMock />,
+  },
   {
     id: "courses",
     kicker: "courses",
@@ -609,10 +693,12 @@ function FeatureSpotlights() {
             <span className="text-cyan-400">//</span> the rest of the platform
           </div>
           <h2 className="text-2xl font-display font-bold tracking-tight text-balance sm:text-3xl">
-            Six modules, <span className="neon-text-gradient">one account</span>
+            Seven modules,{" "}
+            <span className="neon-text-gradient">one account</span>
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm text-muted-foreground sm:text-base">
-            No paywall, no upsell — pick a path and start shipping.
+            No paywall, no upsell — pick a path, bring your own AI key, and
+            start shipping.
           </p>
         </div>
       </section>

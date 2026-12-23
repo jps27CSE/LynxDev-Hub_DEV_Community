@@ -4,6 +4,7 @@ import * as Clerk from "@clerk/elements/common";
 import * as SignIn from "@clerk/elements/sign-in";
 import {
   BookOpen,
+  Bot,
   BrainCircuit,
   Code2,
   FileUser,
@@ -24,8 +25,13 @@ const platformPoints: {
   accent: string;
 }[] = [
   {
+    icon: Bot,
+    text: "New: AI Mentor with your own key + Ask Lynx",
+    accent: "text-fuchsia-400",
+  },
+  {
     icon: FileUser,
-    text: "New: ATS-safe CV builder + live review",
+    text: "ATS-safe CV builder + live review",
     accent: "text-emerald-400",
   },
   {
@@ -88,8 +94,9 @@ export default function SignInPage() {
           <p className="mt-6 text-lg text-slate-400 max-w-md leading-relaxed">
             Interactive courses, step-by-step roadmaps, an 18-module DSA path
             with deep-dive lessons and step-through animations, interview prep,
-            hands-on system design, and an ATS-safe CV builder — handcrafted,
-            zero-cost, and built for engineers who want to ship.
+            hands-on system design, an ATS-safe CV builder, and an AI mentor
+            that runs on your own provider key — handcrafted, zero-cost, and
+            built for engineers who want to ship.
           </p>
 
           <ul className="mt-8 space-y-3">
