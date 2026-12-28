@@ -22,6 +22,11 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL || vars.DATABASE_URL }}
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+      # Required by `next start` (Lighthouse CI), not just by sign-in: proxy.ts
+      # runs clerkMiddleware on every matched route and Clerk throws
+      # "Missing secretKey" before the handler runs, including on public routes
+      # such as / and /blog. Build passes without it because / is dynamic.
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY || vars.CLERK_SECRET_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
