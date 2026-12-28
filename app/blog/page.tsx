@@ -65,7 +65,7 @@ export default function BlogIndex() {
                   Read post
                   <ArrowRight className="size-4 transition-all duration-300 group-hover:translate-x-0.5" />
                 </span>
-                <span className="font-mono text-xs text-muted-foreground/70">
+                <span className="font-mono text-xs text-muted-foreground">
                   {featured.readTime}
                 </span>
               </div>
@@ -75,7 +75,7 @@ export default function BlogIndex() {
 
         {rest.length > 0 && (
           <div className="mt-12">
-            <h2 className="text-sm font-medium uppercase tracking-wider text-muted-foreground/70">
+            <h2 className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
               More from the team
             </h2>
             <div className="mt-5 divide-y divide-border/30">

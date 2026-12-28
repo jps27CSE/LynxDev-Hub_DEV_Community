@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Bot,
   BrainCircuit,
   Code2,
   FileUser,
@@ -22,14 +23,20 @@ type Feature = {
  * The whole platform on one screen: one card per feature, sitting at the very
  * bottom of the homepage as a closing index rather than an introduction.
  *
- * Every card is the same size — no spanning, no featured tile. Seven features
- * cannot divide evenly into two, three or four columns, so the last row is
- * short by design; `auto-rows-fr` keeps every row the height of the tallest
- * card, and the seventh card is centred at `lg` so the short row reads as
- * deliberate instead of as two missing cards. Adding an eighth feature fills
- * that row and is the only change needed.
+ * Every card is the same size — no spanning, no featured tile. Eight features
+ * divide evenly into two or four columns, so the grid uses four columns at
+ * `lg` and has no short last row to centre.
  */
 const features: Feature[] = [
+  {
+    title: "AI Mentor",
+    description:
+      "Bring your own AI provider key and chat with a mentor that knows the chapter, problem or lesson you're on — Ask Lynx in one click, with the context attached.",
+    icon: Bot,
+    accent: "text-fuchsia-400",
+    glow: "bg-fuchsia-400/10 shadow-[0_0_20px_rgba(232,121,249,0.2)]",
+    chip: "text-fuchsia-400/80",
+  },
   {
     title: "CV Builder",
     description:
@@ -106,8 +113,8 @@ function SectionKicker() {
         <span className="neon-text-gradient">level up</span>
       </h2>
       <p className="mt-4 text-base sm:text-lg text-muted-foreground max-w-2xl mx-auto">
-        Seven features, one free account — from your first exercise to a CV that
-        survives the parser.
+        Eight features, one free account — from your first exercise to a CV that
+        survives the parser and an AI mentor that knows the page you&apos;re on.
       </p>
     </div>
   );
@@ -118,18 +125,11 @@ function Features() {
     <section className="py-20 sm:py-28 border-b border-border/40 bg-[#07090e]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <SectionKicker />
-        <div className="grid gap-6 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-3">
-          {features.map((feature, index) => {
+        <div className="grid gap-6 sm:auto-rows-fr sm:grid-cols-2 lg:grid-cols-4">
+          {features.map((feature) => {
             const Icon = feature.icon;
             return (
-              <div
-                key={feature.title}
-                className={`neon-border h-full ${
-                  index === features.length - 1
-                    ? "sm:col-span-2 sm:w-[calc(50%-0.75rem)] sm:justify-self-center lg:col-span-1 lg:col-start-2 lg:w-full"
-                    : ""
-                }`}
-              >
+              <div key={feature.title} className="neon-border h-full">
                 <div className="rounded-[calc(1rem-1px)] bg-card p-6 h-full flex flex-col">
                   <div
                     className={`w-12 h-12 shrink-0 rounded-xl flex items-center justify-center mb-5 ${feature.glow}`}

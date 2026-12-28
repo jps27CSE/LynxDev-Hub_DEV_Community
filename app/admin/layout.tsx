@@ -1,3 +1,4 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
 import { isAdmin } from "@/lib/admin-auth";
@@ -16,5 +17,9 @@ export default async function AdminLayout({
 
   // No admin-name lookup here. It existed only to feed the greeting header,
   // which moved to the Overview page.
-  return <AdminShell>{children}</AdminShell>;
+  return (
+    <ClerkProvider>
+      <AdminShell>{children}</AdminShell>
+    </ClerkProvider>
+  );
 }

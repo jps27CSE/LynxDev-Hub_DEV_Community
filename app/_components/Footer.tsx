@@ -71,7 +71,7 @@ function Footer() {
           <p className="text-xs text-muted-foreground">
             &copy; {new Date().getFullYear()} LynxDEV. All rights reserved.
           </p>
-          <p className="text-[11px] text-muted-foreground/60 mt-2">
+          <p className="text-[11px] text-muted-foreground/80 mt-2">
             <VersionBadge />
           </p>
         </div>

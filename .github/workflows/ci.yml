@@ -22,6 +22,11 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL || vars.DATABASE_URL }}
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
+      # Still provided for any build/runtime path that constructs Clerk, but
+      # the Lighthouse routes (/ and /blog/*) are now Clerk-free: proxy.ts
+      # skips clerkMiddleware for them and they do not mount ClerkProvider, so
+      # the gate no longer depends on a dev-instance handshake or secret key.
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY || vars.CLERK_SECRET_KEY }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -89,3 +94,28 @@ jobs:
       # registry. Same post-build dependency as the blog TOC check above.
       - name: System design check
         run: npm run check:system-design
+
+      # MUST run after Build: lhci starts the production server itself and
+      # audits three public routes (3 runs each, median scored). Hard
+      # production-level gate: >= 90 in all four categories.
+      #
+      # Public routes are Clerk-free and do not inject Vercel Analytics/
+      # Speed Insights outside Vercel, so the gate measures the real public
+      # page rather than dev handshake redirects / 404ing /_vercel scripts.
+      # The app is dark-only (forced dark theme) so system-light Chrome does
+      # not flip tokens on hardcoded dark surfaces. Reports are written to
+      # .lighthouseci/ and uploaded as a CI artifact even on failure.
+      #
+      # A red job does not block merges by itself: mark the `quality` check as
+      # required in the branch protection rule for master/development-branch.
+      - name: Lighthouse CI
+        run: npm run check:lighthouse
+
+      - name: Upload Lighthouse reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lighthouse-reports
+          path: .lighthouseci
+          if-no-files-found: ignore
+          retention-days: 14

@@ -9,6 +9,7 @@ import {
 } from "@/lib/course-data";
 import LessonClient from "./LessonClient";
 import { PageHeader } from "@/components/PageHeader";
+import { AskMentorButton } from "@/components/mentor/AskMentorButton";
 import { parsePositiveInt } from "@/lib/parse-id";
 
 type Props = { params: Promise<{ courseId: string; chapterId: string }> };
@@ -71,6 +72,10 @@ export default async function LessonPage({
             </span>
           </div>
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <AskMentorButton
+              contextRef={`lesson:${course.id}:${chapter.id}`}
+              prompt="Walk me through this chapter."
+            />
             {prevChapter && (
               <Link href={`/learn/${course.id}/${prevChapter.id}`}>
                 <Button variant="outline" size="sm" className="px-2 sm:px-3">

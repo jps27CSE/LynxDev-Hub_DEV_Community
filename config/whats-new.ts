@@ -22,43 +22,43 @@ export type WhatsNewData = {
 
 export const WHATS_NEW: WhatsNewData = {
   version: APP_VERSION,
-  highlight: "3.2",
-  headline: "LynxDEV 3.2 is here",
+  highlight: "3.5",
+  headline: "LynxDEV 3.5 is here",
   summary:
-    "New: a CV builder that writes the CV resume parsers can actually read — one column of real text, four templates, a review that runs on every keystroke, and a print pipeline that produces the same document at true paper size. Your CV is stored in your browser, never in our database. Everything stays free.",
+    "New: an AI Mentor that runs on your own provider key and can be summoned right from the page you are reading. Save a key once in your profile, click Ask Lynx on any course chapter, DSA problem or DSA lesson, and the mentor opens with a pre-typed question and the context attached. Plus a chat composer that stays fixed while messages scroll.",
   features: [
     {
-      title: "Four ATS-Safe Templates",
+      title: "Bring Your Own AI Key",
       description:
-        "Standard, Modern, Compact and Academic — each a single column of real text with standard headings. No layout tables, no icon fonts, no canvas: what an applicant tracking system parses is what you see.",
-      icon: "FileUser",
+        "Connect Mistral, OpenAI, Groq, DeepSeek, OpenRouter or Together AI from your profile. The key is encrypted at rest, tested with a single request, and never shown back to the browser.",
+      icon: "KeyRound",
     },
     {
-      title: "Review While You Type",
+      title: "Ask Lynx in Context",
       description:
-        "Deterministic checks run on the document, not an AI guess: bullets with no number, weak openers, over-long lines, duplicated bullets, reversed dates, missing contact fields and a page-count tip measured from the rendered page.",
-      icon: "FileCheck2",
+        "One click from a course chapter, a DSA problem or a DSA lesson opens the mentor with a sensible question pre-filled and a context chip attached — no auto-send, no wasted tokens.",
+      icon: "MessageSquareText",
     },
     {
-      title: "Print at True Paper Size",
+      title: "Context, Resolved Server-Side",
       description:
-        "A4 or US Letter, laid out in millimetres and printed at full size through the browser's own pipeline — selectable text, real margins, no screenshot of a document.",
-      icon: "Printer",
+        "The browser sends only a short typed reference. The server resolves the page label and the prompt text, so a tampered query string cannot inject instructions into the conversation.",
+      icon: "ShieldCheck",
     },
     {
-      title: "Private by Design",
+      title: "Composer That Stays Put",
       description:
-        "The CV lives in your browser's local storage under your own account key, never in our database. Download a JSON backup, import it on another device, and pick up where you left off.",
-      icon: "Lock",
+        "The chat workspace locks to the viewport and the message list scrolls on its own, so the input and the context chip stay anchored at the bottom.",
+      icon: "PanelBottom",
     },
   ],
   fixesSummary: [
-    "No CV data in the database — the document is stored in local storage under a per-user key, and nothing about it is sent to the server",
-    'Autosave that tells the truth — a refused or failed write can no longer sit under a "Saved in this browser" label',
-    "One validated envelope for save, export and import, with a size cap measured against the schema's real maximum",
-    "Cross-tab guard: two tabs can no longer silently overwrite each other, and a version conflict pauses writes instead of guessing",
-    "Keystroke cost cut by memoised sections and rows, a deferred preview and one ResizeObserver per template",
-    "Preview scaled to the panel and measured by layout height, so the page-count tip cannot be fooled by a CSS transform",
-    "Failures reported through a first-party endpoint into structured logs — no third-party tracker, no CV content in the payload",
+    "Six OpenAI-compatible providers behind a closed base-URL registry — no free-text URL, so the key test and chat routes cannot be turned into an SSRF proxy",
+    "AI keys sealed with AES-256-GCM, bound to the signed-in user as additional authenticated data, and never logged or echoed back",
+    "No platform AI fallback: without a saved key the mentor shows a setup card linking to profile settings instead of silently spending a shared key",
+    "Distinct provider errors for invalid keys, billing-required (402) and access-denied (403), plus a test-key action capped at one token",
+    "In-context refs validated by a strict grammar with 500-character prompt and 4,000-character context caps; stale or unknown refs degrade to normal chat",
+    "Ask Lynx entry points on chapters, problems and DSA lessons, with the context chip following follow-up turns until you remove it",
+    "Chat layout fixed to 100dvh with the composer anchored; the floating help button steps aside on /mentor",
   ],
 };

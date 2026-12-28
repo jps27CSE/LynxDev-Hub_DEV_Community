@@ -46,10 +46,10 @@ function PostLink({
   if (!post) {
     return (
       <div className="hidden sm:block" aria-hidden>
-        <span className="text-xs uppercase tracking-wider text-muted-foreground/40">
+        <span className="text-xs uppercase tracking-wider text-muted-foreground/80">
           {isNewer ? "Newer" : "Older"}
         </span>
-        <p className="mt-1.5 text-sm text-muted-foreground/30">—</p>
+        <p className="mt-1.5 text-sm text-muted-foreground/80">—</p>
       </div>
     );
   }
@@ -60,7 +60,7 @@ function PostLink({
       rel={isNewer ? "next" : "prev"}
       className={`group block min-w-0 ${isNewer ? "text-right" : "text-left"}`}
     >
-      <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground/70 transition-colors group-hover:text-cyan-400">
+      <span className="inline-flex items-center gap-1.5 text-xs uppercase tracking-wider text-muted-foreground transition-colors group-hover:text-cyan-400">
         {!isNewer && (
           <ArrowLeft className="size-3 transition-transform group-hover:-translate-x-0.5" />
         )}
@@ -72,7 +72,7 @@ function PostLink({
       <span className="mt-1.5 block truncate text-sm font-medium text-foreground transition-colors group-hover:text-cyan-300">
         {post.title}
       </span>
-      <span className="mt-0.5 block text-xs text-muted-foreground/70">
+      <span className="mt-0.5 block text-xs text-muted-foreground">
         {formatDate(post.date)}
       </span>
     </Link>
@@ -155,7 +155,7 @@ export function BlogLayout({
                   <Calendar className="size-3.5" />
                   {formatDate(meta.date)}
                 </span>
-                <span className="font-mono text-xs text-muted-foreground/70">
+                <span className="font-mono text-xs text-muted-foreground">
                   {meta.readTime}
                 </span>
               </div>
