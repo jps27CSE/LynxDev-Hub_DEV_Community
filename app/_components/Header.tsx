@@ -1,8 +1,6 @@
-"use client";
 import Image from "next/image";
-import { Button } from "@/components/ui/button";
 import Link from "next/link";
-import { UserButton, useUser } from "@clerk/nextjs";
+import HeaderAuthControls from "@/app/_components/HeaderAuthControls";
 
 const navLinks = [
   { label: "courses", href: "/courses" },
@@ -11,9 +9,11 @@ const navLinks = [
   { label: "blog", href: "/blog" },
 ];
 
-function Header() {
-  const { user } = useUser();
-
+function Header({
+  redirectIfSignedIn = false,
+}: {
+  redirectIfSignedIn?: boolean;
+}) {
   return (
     <header
       data-site-header
@@ -57,29 +57,7 @@ function Header() {
               system: online
             </span>
           </div>
-          {!user ? (
-            <Link href="/sign-in">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="rounded-lg border border-cyan-400/30 bg-transparent font-mono text-cyan-100 hover:bg-cyan-400/10 hover:border-cyan-400/60 hover:text-white"
-              >
-                $ sign-in
-              </Button>
-            </Link>
-          ) : (
-            <div className="flex items-center gap-3">
-              <Link href="/dashboard">
-                <Button
-                  size="sm"
-                  className="rounded-lg bg-gradient-to-r from-cyan-500 to-fuchsia-500 text-white font-mono shadow-[0_0_16px_rgba(34,211,238,0.3)] hover:brightness-110 transition-all"
-                >
-                  ./dashboard
-                </Button>
-              </Link>
-              <UserButton />
-            </div>
-          )}
+          <HeaderAuthControls redirectIfSignedIn={redirectIfSignedIn} />
         </div>
       </div>
     </header>

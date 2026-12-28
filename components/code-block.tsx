@@ -91,7 +91,7 @@ export function CodeBlock({
           <span className="w-2.5 h-2.5 rounded-full bg-[#febc2e]" />
           <span className="w-2.5 h-2.5 rounded-full bg-[#28c840]" />
           {language && (
-            <span className="ml-2.5 text-[11px] font-mono text-white/40 uppercase tracking-wider">
+            <span className="ml-2.5 text-[11px] font-mono text-white/60 uppercase tracking-wider">
               {language}
             </span>
           )}
@@ -102,7 +102,7 @@ export function CodeBlock({
               <button
                 onClick={() => void run()}
                 disabled={running}
-                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-white/40 hover:text-white/80 hover:bg-white/[0.06] transition-colors disabled:opacity-50 disabled:pointer-events-none"
+                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-white/60 hover:text-white/80 hover:bg-white/[0.06] transition-colors disabled:opacity-50 disabled:pointer-events-none"
                 aria-label="Run code"
               >
                 <Play className="w-3.5 h-3.5" />
@@ -112,7 +112,7 @@ export function CodeBlock({
               </button>
               <button
                 onClick={() => setEditorOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-white/40 hover:text-white/80 hover:bg-white/[0.06] transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-white/60 hover:text-white/80 hover:bg-white/[0.06] transition-colors"
                 aria-label="Open in editor"
               >
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -122,7 +122,7 @@ export function CodeBlock({
           )}
           <button
             onClick={() => void copy()}
-            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-white/40 hover:text-white/80 hover:bg-white/[0.06] transition-colors"
+            className="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-white/60 hover:text-white/80 hover:bg-white/[0.06] transition-colors"
             aria-label={copied ? "Copied" : "Copy code"}
           >
             {copied ? (
@@ -159,7 +159,7 @@ export function CodeBlock({
             ) : (
               <Terminal className="w-3.5 h-3.5 text-cyan-400" />
             )}
-            <span className="text-[11px] font-medium uppercase tracking-wider text-white/40">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-white/60">
               {runResult.error ? "Error" : "Output"}
             </span>
           </div>

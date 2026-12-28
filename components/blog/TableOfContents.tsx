@@ -137,7 +137,7 @@ export function TableOfContents({
         <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-medium text-foreground/85 [&::-webkit-details-marker]:hidden">
           <List className="size-4 text-muted-foreground" />
           On this page
-          <span className="ml-auto text-xs text-muted-foreground/60">
+          <span className="ml-auto text-xs text-muted-foreground">
             {items.length} sections
           </span>
         </summary>
@@ -158,7 +158,7 @@ export function TableOfContents({
 
       {/* `lg` and up: sticky rail beside the article. */}
       <nav aria-label="Table of contents" className="w-full">
-        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground/70 mb-3">
+        <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground mb-3">
           On this page
         </p>
         <TocLinks items={items} activeId={activeId} />

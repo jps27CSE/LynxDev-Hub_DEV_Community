@@ -22,10 +22,10 @@ jobs:
     env:
       DATABASE_URL: ${{ secrets.DATABASE_URL || vars.DATABASE_URL }}
       NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || secrets.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY }}
-      # Required by `next start` (Lighthouse CI), not just by sign-in: proxy.ts
-      # runs clerkMiddleware on every matched route and Clerk throws
-      # "Missing secretKey" before the handler runs, including on public routes
-      # such as / and /blog. Build passes without it because / is dynamic.
+      # Still provided for any build/runtime path that constructs Clerk, but
+      # the Lighthouse routes (/ and /blog/*) are now Clerk-free: proxy.ts
+      # skips clerkMiddleware for them and they do not mount ClerkProvider, so
+      # the gate no longer depends on a dev-instance handshake or secret key.
       CLERK_SECRET_KEY: ${{ secrets.CLERK_SECRET_KEY || vars.CLERK_SECRET_KEY }}
     steps:
       - name: Checkout
@@ -97,15 +97,14 @@ jobs:
 
       # MUST run after Build: lhci starts the production server itself and
       # audits three public routes (3 runs each, median scored). Hard
-      # production-level gate: >= 90 in all four categories. This is
-      # deliberately red today and blocks merges until the known scores are
-      # fixed (medians at adoption: performance 71 / 87 / 85,
-      # best-practices 73; accessibility 96; SEO 100). Best-practices is held
-      # down by the local Clerk dev key (handshake redirect + third-party
-      # cookie) and Vercel's injected /_vercel scripts 404ing under
-      # `next start`; performance is held down by the Clerk handshake and
-      # render-blocking CSS. Reports are written to .lighthouseci/ and
-      # uploaded as a CI artifact even on failure.
+      # production-level gate: >= 90 in all four categories.
+      #
+      # Public routes are Clerk-free and do not inject Vercel Analytics/
+      # Speed Insights outside Vercel, so the gate measures the real public
+      # page rather than dev handshake redirects / 404ing /_vercel scripts.
+      # The app is dark-only (forced dark theme) so system-light Chrome does
+      # not flip tokens on hardcoded dark surfaces. Reports are written to
+      # .lighthouseci/ and uploaded as a CI artifact even on failure.
       #
       # A red job does not block merges by itself: mark the `quality` check as
       # required in the branch protection rule for master/development-branch.
