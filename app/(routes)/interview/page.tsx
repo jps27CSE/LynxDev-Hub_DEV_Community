@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { count, eq } from "drizzle-orm";
 import {
   ArrowLeft,
   BookOpen,
@@ -11,18 +10,12 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   getAllCategories,
+  getCategoryChapterRows,
+  getCategoryDifficultyRows,
   getReachableQuestionStats,
 } from "@/lib/interview-data";
 import { INTERVIEW_PUBLISHED_SLUGS } from "@/lib/interview-constants";
 import { difficultyDotClass, difficultyTextClass } from "@/lib/interview-ui";
-import { db } from "@/config/db";
-import {
-  interviewCategories,
-  interviewCategoryChapters,
-  interviewChapters,
-  interviewQuestionChapters,
-  interviewQuestions,
-} from "@/config/schema";
 
 export const metadata: Metadata = {
   title: "Interview Preparation",
@@ -84,33 +77,8 @@ export default async function InterviewPage() {
         cs.filter((c) => PUBLISHED_SLUGS.includes(c.slug)),
       ),
       getReachableQuestionStats(),
-      db
-        .select({ category_id: interviewCategoryChapters.category_id })
-        .from(interviewCategoryChapters),
-      db
-        .select({
-          category_id: interviewCategories.id,
-          difficulty: interviewQuestions.difficulty,
-          value: count(interviewQuestions.id),
-        })
-        .from(interviewCategories)
-        .leftJoin(
-          interviewCategoryChapters,
-          eq(interviewCategories.id, interviewCategoryChapters.category_id),
-        )
-        .leftJoin(
-          interviewChapters,
-          eq(interviewCategoryChapters.chapter_id, interviewChapters.id),
-        )
-        .leftJoin(
-          interviewQuestionChapters,
-          eq(interviewChapters.id, interviewQuestionChapters.chapter_id),
-        )
-        .leftJoin(
-          interviewQuestions,
-          eq(interviewQuestionChapters.question_id, interviewQuestions.id),
-        )
-        .groupBy(interviewCategories.id, interviewQuestions.difficulty),
+      getCategoryChapterRows(),
+      getCategoryDifficultyRows(),
     ],
   );
   const chapterCountByCategory = new Map<number, number>();
