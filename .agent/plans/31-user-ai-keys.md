@@ -188,10 +188,10 @@ A 32-byte key in a Vercel env var is encrypted at rest by Vercel, decrypted into
 
 ### 5.5 Rotation runbook
 
-1. Generate a new key; add it as `AI_KEYS_MASTER_KEY_V2`; keep `_V1`.
+1. Generate a new key; set it as `AI_KEYS_MASTER_KEY` and move the previous value to `AI_KEYS_MASTER_KEY_V1` (the current key always lives in the unsuffixed variable; a suffixed variable is a historical slot).
 2. Deploy with `AI_KEYS_MASTER_KEY_VERSION=2`. New writes seal with v2.
-3. Reads accept any version present in env. On a successful decrypt with `keyVersion < current`, re-seal and `UPDATE` that row (lazy, one row per AI call, no batch job).
-4. Retire v1 only when `SELECT COUNT(*) FROM ai_credentials WHERE key_version = 1` returns **0**.
+3. Reads accept every historical version present in env. On a successful decrypt with `keyVersion < current`, re-seal and `UPDATE` that row (lazy, one row per AI call, no batch job).
+4. Retire v1 only when `SELECT COUNT(*) FROM ai_credentials WHERE key_version = 1 AND secret IS NOT NULL` returns **0**. Cleared credentials keep their `key_version` with `secret = NULL`, so counting them would block retirement forever.
 5. Delete `_V1` from env.
 
 Skipping step 3 leaves rows that break the moment step 5 runs. That is the whole reason `key_version` exists.

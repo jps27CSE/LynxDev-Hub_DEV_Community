@@ -42,7 +42,7 @@ export const WHATS_NEW: WhatsNewData = {
     {
       title: "Context, Resolved Server-Side",
       description:
-        "The browser sends only a short typed reference. The server resolves the page label and the prompt text, so a tampered query string cannot inject instructions into the conversation.",
+        "The browser sends only a short typed reference. The server resolves the page label and context text, so a tampered query string cannot alter the attached context. A prompt query only pre-fills a question for the member to send.",
       icon: "ShieldCheck",
     },
     {

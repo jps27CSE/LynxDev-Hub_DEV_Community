@@ -19,12 +19,15 @@ import { describe, it } from "node:test";
 
 import {
   AI_KEY_MAX_CHARS,
+  AI_TEST_BODY_MAX_BYTES,
   AI_TEST_MESSAGES,
   aiTestFailureBody,
   buildTestChatRequest,
+  isProviderErrorPayload,
   normalizeDraftTestInput,
   normaliseKeyInput,
   parseAiTestBody,
+  readBoundedBodyText,
   statusForAiTestError,
 } from "../lib/ai/test-key";
 import { aiErrorMessage, type AiErrorCode } from "../lib/ai/openai-compatible";
@@ -292,5 +295,86 @@ describe("aiTestFailureBody", () => {
       assert.equal(body.message.includes("sk-"), false);
       assert.equal(JSON.stringify(body).includes(FAKE_KEY), false);
     }
+  });
+});
+
+describe("isProviderErrorPayload — 200 responses carrying an error", () => {
+  it("detects an error object or non-empty string", () => {
+    assert.equal(
+      isProviderErrorPayload('{"error":{"message":"bad key"}}'),
+      true,
+    );
+    assert.equal(isProviderErrorPayload('{"error":"bad key"}'), true);
+    assert.equal(isProviderErrorPayload('{"error":404}'), true);
+  });
+
+  it("does not flag a normal success or a falsey error field", () => {
+    for (const body of [
+      "",
+      "not json",
+      "null",
+      "[]",
+      "{}",
+      '{"choices":[]}',
+      '{"error":null}',
+      '{"error":false}',
+      '{"error":""}',
+      '{"error":"   "}',
+    ]) {
+      assert.equal(isProviderErrorPayload(body), false, body);
+    }
+  });
+
+  it("never echoes the upstream error text", () => {
+    const body = JSON.stringify({ error: { message: FAKE_KEY } });
+    assert.equal(isProviderErrorPayload(body), true);
+    assert.equal(body.includes(FAKE_KEY), true);
+    // The route returns aiTestFailureBody("upstream-error"), not this text.
+    assert.equal(
+      JSON.stringify(aiTestFailureBody("upstream-error")).includes(FAKE_KEY),
+      false,
+    );
+  });
+});
+
+describe("readBoundedBodyText", () => {
+  const encoder = new TextEncoder();
+
+  function streamOf(...chunks: string[]): ReadableStream<Uint8Array> {
+    return new ReadableStream({
+      start(controller) {
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    });
+  }
+
+  it("returns the full body when under the limit", async () => {
+    assert.equal(
+      await readBoundedBodyText(streamOf('{"ok":', "true}")),
+      '{"ok":true}',
+    );
+  });
+
+  it("stops at the byte limit and cancels the stream", async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(encoder.encode("hello world"));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+
+    const text = await readBoundedBodyText(stream, 5);
+    assert.equal(text, "hello");
+    assert.equal(cancelled, true);
+  });
+
+  it("handles a null body and a byte limit larger than the body", async () => {
+    assert.equal(await readBoundedBodyText(null), "");
+    assert.equal(await readBoundedBodyText(streamOf("short")), "short");
+    assert.equal(AI_TEST_BODY_MAX_BYTES, 64 * 1024);
   });
 });

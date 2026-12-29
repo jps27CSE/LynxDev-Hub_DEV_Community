@@ -441,9 +441,9 @@ const rows: Row[] = [
         glow: "bg-fuchsia-400/10",
       },
       {
-        title: "Server-resolved, never client-injected",
+        title: "Server-resolved context",
         description:
-          "The browser sends only a short content ref. The server resolves the label and context text, so a tampered query string cannot steer the prompt.",
+          "The browser sends only a short content ref. The server resolves the label and context text, so a tampered query string cannot alter the attached context. A prompt query only pre-fills the question and is never auto-sent.",
         icon: ShieldCheck,
         accent: "text-emerald-400",
         glow: "bg-emerald-400/10",

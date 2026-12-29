@@ -53,8 +53,8 @@ export const getInterviewStats = cache(
 
           return {
             categoryCount: Number(catCount[0].value),
-            questionCount: reachable?.questionCount ?? 0,
-            top50Count: reachable?.top50Count ?? 0,
+            questionCount: reachable.questionCount,
+            top50Count: reachable.top50Count,
           };
         }),
       null,

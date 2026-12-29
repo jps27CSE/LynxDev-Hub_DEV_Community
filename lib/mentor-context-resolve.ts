@@ -138,7 +138,10 @@ async function resolveEntry(
     }
 
     case "problem": {
-      const problem = await deps.resolveWorkspaceProblem(ref.key);
+      // In-house keys are `db:<id>`, but the workspace loader takes the route
+      // slug (`<id>`). Top-problem slugs are passed through unchanged.
+      const lookupKey = ref.key.startsWith("db:") ? ref.key.slice(3) : ref.key;
+      const problem = await deps.resolveWorkspaceProblem(lookupKey);
       if (!problem) return null;
 
       const topics =

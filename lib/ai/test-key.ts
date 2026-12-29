@@ -28,6 +28,9 @@ export const AI_KEY_MAX_CHARS = 400;
 /** Must match `AI_MODEL_MAX_CHARS` in lib/ai/credentials.ts (pinned by tests). */
 export const AI_MODEL_MAX_CHARS = 80;
 
+/** Upper bound on a success body read to detect a provider error payload. */
+export const AI_TEST_BODY_MAX_BYTES = 64 * 1024;
+
 /** The fixed probe message sent to the provider. Kept small and deterministic. */
 export const AI_TEST_USER_MESSAGE = "Reply with the word ok.";
 
@@ -249,4 +252,91 @@ export function aiTestFailureBody(code: AiErrorCode): {
   message: string;
 } {
   return { ok: false, code, message: aiErrorMessage(code) };
+}
+
+/**
+ * True when a provider answered HTTP 200 but the JSON body carries a top-level
+ * `error`. Some OpenAI-compatible gateways return errors this way, and a key
+ * test that only checks the status would report a broken key as working.
+ *
+ * Invalid, truncated or non-object JSON is not treated as an error payload:
+ * this is a narrow check for an explicit error field, not a schema validator.
+ */
+export function isProviderErrorPayload(bodyText: string): boolean {
+  const trimmed = bodyText.trim();
+  if (trimmed.length === 0) return false;
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(trimmed);
+  } catch {
+    return false;
+  }
+
+  if (
+    typeof payload !== "object" ||
+    payload === null ||
+    Array.isArray(payload)
+  ) {
+    return false;
+  }
+
+  const error = (payload as Record<string, unknown>).error;
+  if (error === undefined || error === null || error === false) return false;
+  if (typeof error === "string") return error.trim().length > 0;
+  return true;
+}
+
+/**
+ * Read at most `maxBytes` of an upstream response body, cancelling the rest.
+ * Returns the decoded prefix; never throws for a body read failure.
+ */
+export async function readBoundedBodyText(
+  body: ReadableStream<Uint8Array> | null,
+  maxBytes = AI_TEST_BODY_MAX_BYTES,
+): Promise<string> {
+  if (!body) return "";
+
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let text = "";
+  let total = 0;
+
+  try {
+    while (total < maxBytes) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+
+      const remaining = maxBytes - total;
+      if (value.byteLength <= remaining) {
+        total += value.byteLength;
+        text += decoder.decode(value, { stream: true });
+      } else {
+        text += decoder.decode(value.subarray(0, remaining), {
+          stream: true,
+        });
+        total = maxBytes;
+        break;
+      }
+    }
+
+    if (total >= maxBytes) {
+      try {
+        await reader.cancel();
+      } catch {
+        // ignore
+      }
+    }
+
+    text += decoder.decode();
+    return text;
+  } catch {
+    try {
+      await reader.cancel();
+    } catch {
+      // ignore
+    }
+    return text;
+  }
 }

@@ -20,7 +20,9 @@ import {
   SavedTestBodySchema,
   aiTestFailureBody,
   buildTestChatRequest,
+  isProviderErrorPayload,
   normalizeDraftTestInput,
+  readBoundedBodyText,
   statusForAiTestError,
 } from "@/lib/ai/test-key";
 
@@ -245,11 +247,20 @@ async function runProviderTest(args: {
     return NextResponse.json(body, { status: statusForAiTestError(code) });
   }
 
-  // Success: discard body (we only needed to know the key works).
-  try {
-    await res.body?.cancel();
-  } catch {
-    // ignore
+  // Success: discard the body (we only needed to know the key works), except
+  // for a bounded check for a provider that returns HTTP 200 with an error
+  // payload. Never log or return the upstream text.
+  const bodyText = await readBoundedBodyText(res.body);
+  if (isProviderErrorPayload(bodyText)) {
+    log.warn("ai provider test returned an error payload with status 200", {
+      providerId: args.providerId,
+      source: args.source,
+      status: res.status,
+    });
+    const body = aiTestFailureBody("upstream-error");
+    return NextResponse.json(body, {
+      status: statusForAiTestError("upstream-error"),
+    });
   }
 
   return NextResponse.json({ ok: true });

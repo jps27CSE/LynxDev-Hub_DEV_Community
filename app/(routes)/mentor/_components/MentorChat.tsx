@@ -70,6 +70,7 @@ export default function MentorChat({
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState(initialPrompt ?? "");
   const [attachedContext, setAttachedContext] = useState(entryContext ?? null);
+  const [rejectedPrompt, setRejectedPrompt] = useState<string | null>(null);
   const [streaming, setStreaming] = useState(false);
   const [loading, setLoading] = useState(true);
   const [hasAiCredential, setHasAiCredential] = useState<boolean | null>(null);
@@ -85,6 +86,22 @@ export default function MentorChat({
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+
+  const entryRef = entryContext?.ref ?? null;
+  const entryLabel = entryContext?.label ?? null;
+  const entryHref = entryContext?.href ?? null;
+
+  // Next preserves this component when only the query string changes, so
+  // navigating from `/mentor?context=...&prompt=...` to `/mentor` must clear
+  // the old prefill and attached chip explicitly.
+  useEffect(() => {
+    setInput(initialPrompt ?? "");
+    setAttachedContext(
+      entryRef && entryLabel && entryHref
+        ? { ref: entryRef, label: entryLabel, href: entryHref }
+        : null,
+    );
+  }, [initialPrompt, entryRef, entryLabel, entryHref]);
 
   useEffect(() => {
     fetch("/api/mentor/chat")
@@ -154,6 +171,7 @@ export default function MentorChat({
       };
       setMessages((prev) => [...prev, userMessage]);
       setInput("");
+      setRejectedPrompt(null);
 
       const controller = new AbortController();
       abortRef.current = controller;
@@ -181,6 +199,9 @@ export default function MentorChat({
               : "The AI request failed. Please try again.";
           if (payload?.code === "ai_key_required") {
             setHasAiCredential(false);
+            setRejectedPrompt(msg.trim());
+            setInput(msg);
+            setMessages((prev) => prev.filter((m) => m !== userMessage));
           }
           setError(message);
           setStreaming(false);
@@ -256,6 +277,7 @@ export default function MentorChat({
     setError("");
     setInput("");
     setAttachedContext(null);
+    setRejectedPrompt(null);
     inputRef.current?.focus();
   };
 
@@ -417,6 +439,17 @@ export default function MentorChat({
                     this account.
                   </p>
                 </div>
+                {rejectedPrompt && (
+                  <div className="space-y-1.5 rounded-xl border border-red-500/20 bg-red-500/5 px-4 py-3 text-left">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Your message was not sent
+                    </p>
+                    <p className="break-words text-sm text-foreground">
+                      {rejectedPrompt}
+                    </p>
+                    {error && <p className="text-xs text-red-500">{error}</p>}
+                  </div>
+                )}
                 <Link
                   href="/profile#ai-key"
                   className="inline-flex items-center justify-center rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"

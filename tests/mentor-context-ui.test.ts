@@ -74,6 +74,23 @@ describe("mentor chat — attached context chip and POST ref", () => {
     );
   });
 
+  it("resets input and attached context when the entry query changes", () => {
+    assert.match(
+      chat,
+      /useEffect\(\(\) => \{\s*setInput\(initialPrompt \?\? ""\);/,
+    );
+    assert.match(
+      chat,
+      /\}, \[initialPrompt, entryRef, entryLabel, entryHref\]\);/,
+    );
+  });
+
+  it("keeps the rejected draft visible alongside the key setup card", () => {
+    assert.match(chat, /setRejectedPrompt\(msg\.trim\(\)\)/);
+    assert.match(chat, /Your message was not sent/);
+    assert.match(chat, /\{rejectedPrompt\}/);
+  });
+
   it("sends only the ref as context in the POST body", () => {
     const bodyStart = chat.indexOf("body: JSON.stringify({");
     const signalAt = chat.indexOf("signal: controller.signal", bodyStart);

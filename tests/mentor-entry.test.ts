@@ -57,6 +57,7 @@ describe("AskMentorButton — rendered contract", () => {
       html,
       /href="\/mentor\?context=problem%3Adb%3A123&amp;prompt=Help%20me%20approach%20this%20problem\."/,
     );
+    assert.match(html, /aria-label="Ask Lynx"/);
     assert.match(html, /hidden sm:inline">Ask Lynx</);
   });
 
@@ -69,6 +70,7 @@ describe("AskMentorButton — rendered contract", () => {
       }),
     );
 
+    assert.match(html, /aria-label="Ask the mentor"/);
     assert.match(html, /hidden sm:inline">Ask the mentor</);
     assert.match(html, /<svg[\s\S]*lucide-bot/);
   });

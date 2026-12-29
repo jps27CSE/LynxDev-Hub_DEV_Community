@@ -40,7 +40,7 @@ export function AskMentorButton({
       size="sm"
       className={cn("h-8 text-xs gap-1.5", className)}
     >
-      <Link href={href}>
+      <Link href={href} aria-label={label}>
         <Bot className="w-3.5 h-3.5" />
         {/* Icon-only below `sm`, matching the Prev/Next pattern: the header
             has no room for a third label at 375 px. */}

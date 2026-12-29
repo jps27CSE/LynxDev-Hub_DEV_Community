@@ -25,8 +25,10 @@
  * bump `AI_KEYS_MASTER_KEY_VERSION`. Reads keep working for every version still
  * present in the environment; a row is re-sealed at the current version on its
  * next successful use. Delete an old key only when
- * `SELECT COUNT(*) FROM ai_credentials WHERE key_version = <old>` returns 0 —
- * dropping it earlier makes those rows permanently undecryptable.
+ * `SELECT COUNT(*) FROM ai_credentials WHERE key_version = <old> AND secret IS NOT NULL`
+ * returns 0 — cleared credentials keep their old version with `secret = NULL`,
+ * so counting them would block retirement forever. Dropping the key earlier
+ * makes active rows permanently undecryptable.
  *
  * Errors are operator-facing. They name the environment variable and the
  * expected size and never contain the key, any part of it, or the decoded
@@ -61,6 +63,9 @@ const BASE64_PATTERN = /^[A-Za-z0-9+/]+={0,2}$/;
 
 /** Canonical positive integers: no sign, no leading zero, no decimal point. */
 const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
+
+/** `ai_credentials.key_version` is a signed MySQL INT; versions must fit it. */
+export const MAX_KEY_VERSION = 2147483647;
 
 const GENERATION_HINT = `Generate one with: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`;
 
@@ -97,7 +102,12 @@ function historicalVersion(name: string): number | null {
   if (!POSITIVE_INTEGER_PATTERN.test(suffix)) return null;
 
   const version = Number(suffix);
-  return Number.isSafeInteger(version) ? version : null;
+  if (!Number.isSafeInteger(version) || version > MAX_KEY_VERSION) {
+    throw new MasterKeyConfigError(
+      `${name} is out of range; it must be a positive integer no larger than ${MAX_KEY_VERSION}.`,
+    );
+  }
+  return version;
 }
 
 /**
@@ -118,9 +128,9 @@ function parseKeyVersion(name: string, raw: string | undefined): number {
   }
 
   const version = Number(trimmed);
-  if (!Number.isSafeInteger(version)) {
+  if (!Number.isSafeInteger(version) || version > MAX_KEY_VERSION) {
     throw new MasterKeyConfigError(
-      `${name} is out of range; it must be a positive integer no larger than ${Number.MAX_SAFE_INTEGER}.`,
+      `${name} is out of range; it must be a positive integer no larger than ${MAX_KEY_VERSION}.`,
     );
   }
   return version;

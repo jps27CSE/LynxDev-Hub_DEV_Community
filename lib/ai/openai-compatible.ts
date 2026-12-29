@@ -36,8 +36,11 @@
  * rejected key back (`"Incorrect API key provided: sk-..."`), they can contain
  * provider internals, and they are attacker-influenced if a base URL ever
  * changes. So every failure crosses this boundary as a **code** from a closed
- * set, and the client renders `aiErrorMessage(code)`. The upstream body is
- * never read into memory, a log line, or a message — it is cancelled.
+ * set, and the client renders `aiErrorMessage(code)`. On non-2xx responses the
+ * upstream body is never read into memory, a log line, or a message — it is
+ * cancelled. (`/api/ai/test` separately reads a bounded 200 body to detect an
+ * error payload returned with a success status; that text never leaves the
+ * request either.)
  *
  * ## Why this file is not `import "server-only"`
  *

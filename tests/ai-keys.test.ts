@@ -346,6 +346,27 @@ describe("getKeyRing — fail closed", () => {
     });
   });
 
+  it("throws for a version above the signed INT column maximum", () => {
+    process.env[CURRENT] = B64_A;
+    process.env[VERSION] = "2147483648";
+
+    assert.throws(() => getKeyRing(), {
+      name: "MasterKeyConfigError",
+      message: /out of range/,
+    });
+  });
+
+  it("throws when a historical slot's version is out of range", () => {
+    process.env[CURRENT] = B64_A;
+    process.env[VERSION] = "2";
+    process.env[`${AI_KEYS_HISTORICAL_PREFIX}2147483648`] = B64_B;
+
+    assert.throws(() => getKeyRing(), {
+      name: "MasterKeyConfigError",
+      message: /out of range/,
+    });
+  });
+
   it("treats a blank version as unset rather than as version zero", () => {
     process.env[CURRENT] = B64_A;
     process.env[VERSION] = "   ";

@@ -100,20 +100,25 @@ describe("resolveMentorContext — real content", () => {
 
 describe("resolveMentorContext — links and deleted content", () => {
   it("strips the db: prefix from an in-house problem link", async () => {
+    let lookupKey: string | null = null;
     const resolved = await resolveMentorContext(
       { kind: "problem", key: "db:42" },
       fakeDeps({
-        resolveWorkspaceProblem: async () => ({
-          key: "db:42",
-          title: "In-House Problem",
-          difficulty: "easy",
-          topics: ["arrays"],
-          statement: "Sum two numbers.",
-        }),
+        resolveWorkspaceProblem: async (slug) => {
+          lookupKey = slug;
+          return {
+            key: "db:42",
+            title: "In-House Problem",
+            difficulty: "easy",
+            topics: ["arrays"],
+            statement: "Sum two numbers.",
+          };
+        },
       }),
     );
 
     assert.ok(resolved);
+    assert.equal(lookupKey, "42");
     assert.equal(resolved.href, "/problems/42");
     assert.equal(resolved.label, "In-House Problem");
     assert.match(resolved.text, /Difficulty: easy/);
