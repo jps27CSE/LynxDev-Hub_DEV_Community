@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { count, eq } from "drizzle-orm";
 import {
   ArrowLeft,
   BookOpen,
@@ -11,18 +10,12 @@ import {
 import { Button } from "@/components/ui/button";
 import {
   getAllCategories,
+  getCategoryChapterRows,
+  getCategoryDifficultyRows,
   getReachableQuestionStats,
 } from "@/lib/interview-data";
 import { INTERVIEW_PUBLISHED_SLUGS } from "@/lib/interview-constants";
 import { difficultyDotClass, difficultyTextClass } from "@/lib/interview-ui";
-import { db } from "@/config/db";
-import {
-  interviewCategories,
-  interviewCategoryChapters,
-  interviewChapters,
-  interviewQuestionChapters,
-  interviewQuestions,
-} from "@/config/schema";
 
 export const metadata: Metadata = {
   title: "Interview Preparation",
@@ -78,55 +71,41 @@ const howItWorks = [
 ];
 
 export default async function InterviewPage() {
-  const [categories, reachableStats, allChapters, diffRows] = await Promise.all(
-    [
-      getAllCategories().then((cs) =>
-        cs.filter((c) => PUBLISHED_SLUGS.includes(c.slug)),
-      ),
+  // Settle each read independently so a build-time database outage degrades
+  // the overview (unavailable counts / message) instead of failing prerender.
+  // A rejected read stays `null`, distinct from a successful empty result.
+  const [categoriesResult, reachableResult, chaptersResult, diffResult] =
+    await Promise.allSettled([
+      getAllCategories(),
       getReachableQuestionStats(),
-      db
-        .select({ category_id: interviewCategoryChapters.category_id })
-        .from(interviewCategoryChapters),
-      db
-        .select({
-          category_id: interviewCategories.id,
-          difficulty: interviewQuestions.difficulty,
-          value: count(interviewQuestions.id),
-        })
-        .from(interviewCategories)
-        .leftJoin(
-          interviewCategoryChapters,
-          eq(interviewCategories.id, interviewCategoryChapters.category_id),
-        )
-        .leftJoin(
-          interviewChapters,
-          eq(interviewCategoryChapters.chapter_id, interviewChapters.id),
-        )
-        .leftJoin(
-          interviewQuestionChapters,
-          eq(interviewChapters.id, interviewQuestionChapters.chapter_id),
-        )
-        .leftJoin(
-          interviewQuestions,
-          eq(interviewQuestionChapters.question_id, interviewQuestions.id),
-        )
-        .groupBy(interviewCategories.id, interviewQuestions.difficulty),
-    ],
-  );
+      getCategoryChapterRows(),
+      getCategoryDifficultyRows(),
+    ]);
+
+  const categories =
+    categoriesResult.status === "fulfilled"
+      ? categoriesResult.value.filter((c) => PUBLISHED_SLUGS.includes(c.slug))
+      : null;
+  const reachableStats =
+    reachableResult.status === "fulfilled" ? reachableResult.value : null;
+  const allChapters =
+    chaptersResult.status === "fulfilled" ? chaptersResult.value : null;
+  const diffRows = diffResult.status === "fulfilled" ? diffResult.value : null;
+
   const chapterCountByCategory = new Map<number, number>();
-  for (const ch of allChapters) {
+  for (const ch of allChapters ?? []) {
     chapterCountByCategory.set(
       ch.category_id,
       (chapterCountByCategory.get(ch.category_id) || 0) + 1,
     );
   }
-  const chTotal = allChapters.length;
+  const chTotal = allChapters === null ? null : allChapters.length;
 
   const difficultyByCategory = new Map<
     number,
     { easy: number; medium: number; hard: number }
   >();
-  for (const row of diffRows) {
+  for (const row of diffRows ?? []) {
     const entry = difficultyByCategory.get(row.category_id) || {
       easy: 0,
       medium: 0,
@@ -151,9 +130,13 @@ export default async function InterviewPage() {
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-border/50 bg-card/50 text-xs tabular-nums text-muted-foreground mb-6">
               <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse" />
-              {categories.length} tracks &middot;{" "}
-              {reachableStats?.questionCount ?? 0} questions &middot; {chTotal}{" "}
-              chapters
+              {categories === null
+                ? "tracks unavailable"
+                : `${categories.length} tracks`}
+              {reachableStats && (
+                <> &middot; {reachableStats.questionCount} questions</>
+              )}
+              {chTotal !== null && <> &middot; {chTotal} chapters</>}
             </div>
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-display font-bold tracking-tight leading-[1.1]">
               Interview <span className="text-primary">Preparation</span>
@@ -222,12 +205,14 @@ export default async function InterviewPage() {
           </div>
           <div className="hidden sm:flex items-center gap-1 text-xs text-muted-foreground">
             <span className="w-2 h-2 rounded-full bg-green-500/70" />
-            {categories.length} tracks available
+            {categories === null
+              ? "tracks unavailable"
+              : `${categories.length} tracks available`}
           </div>
         </div>
 
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {categories.map((cat) => {
+          {categories?.map((cat) => {
             const theme = categoryThemes[cat.name] || {
               light: "bg-muted",
               border: "border-border/50",
@@ -275,13 +260,19 @@ export default async function InterviewPage() {
                       </span>
                       questions
                     </div>
-                    <span className="text-muted-foreground/30">&middot;</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold tabular-nums text-foreground">
-                        {chapterCountByCategory.get(cat.id) || 0}
-                      </span>
-                      chapters
-                    </div>
+                    {allChapters !== null && (
+                      <>
+                        <span className="text-muted-foreground/30">
+                          &middot;
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold tabular-nums text-foreground">
+                            {chapterCountByCategory.get(cat.id) || 0}
+                          </span>
+                          chapters
+                        </div>
+                      </>
+                    )}
                   </div>
 
                   {diffTotal > 0 && diffs && (
@@ -308,12 +299,21 @@ export default async function InterviewPage() {
           })}
         </div>
 
-        {categories.length === 0 && (
+        {categories === null ? (
           <div className="text-center py-20">
             <p className="text-muted-foreground">
-              No interview categories available yet. Check back soon!
+              Interview categories are temporarily unavailable. Please try again
+              shortly.
             </p>
           </div>
+        ) : (
+          categories.length === 0 && (
+            <div className="text-center py-20">
+              <p className="text-muted-foreground">
+                No interview categories available yet. Check back soon!
+              </p>
+            </div>
+          )
         )}
       </div>
 

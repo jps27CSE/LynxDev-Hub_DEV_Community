@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Geist, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import Provider from "@/app/provider";
-import { ClerkProvider } from "@clerk/nextjs";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import { SiteNoticeBanner } from "@/components/SiteNoticeBanner";
@@ -64,27 +63,39 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   const notice = await getActiveSiteNotice();
+  const isVercel = process.env.VERCEL === "1";
 
   return (
-    <ClerkProvider>
-      <html lang="en" suppressHydrationWarning className="dark">
-        <body
-          suppressHydrationWarning
-          className={`${geistSans.variable} ${jetbrainsMono.variable} ${spaceGrotesk.variable} antialiased overflow-x-hidden`}
+    <html lang="en" suppressHydrationWarning className="dark">
+      <body
+        suppressHydrationWarning
+        className={`${geistSans.variable} ${jetbrainsMono.variable} ${spaceGrotesk.variable} antialiased overflow-x-hidden`}
+      >
+        {/* The app is designed dark-only: its surfaces are hardcoded dark
+            (#05060a, #07090e, #0e1015). Letting next-themes switch to `.light`
+            for system-light visitors inverted the text tokens while keeping
+            the dark surfaces, producing unreadable contrast. */}
+        <Provider
+          attribute="class"
+          defaultTheme="dark"
+          forcedTheme="dark"
+          enableSystem={false}
+          disableTransitionOnChange
         >
-          <Provider
-            attribute="class"
-            defaultTheme="system"
-            enableSystem
-            disableTransitionOnChange
-          >
-            {children}
-          </Provider>
-          <SiteNoticeBanner notice={notice} />
-          <Analytics />
-          <SpeedInsights />
-        </body>
-      </html>
-    </ClerkProvider>
+          {children}
+        </Provider>
+        <SiteNoticeBanner notice={notice} />
+        {/* @vercel/analytics and @vercel/speed-insights inject /_vercel/*
+            scripts in production mode even under `next start`, where those
+            routes do not exist and 404. Only mount them on actual Vercel
+            deployments, which set VERCEL=1. */}
+        {isVercel && (
+          <>
+            <Analytics />
+            <SpeedInsights />
+          </>
+        )}
+      </body>
+    </html>
   );
 }

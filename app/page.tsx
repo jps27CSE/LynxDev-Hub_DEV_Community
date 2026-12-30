@@ -1,6 +1,4 @@
 import type { Metadata } from "next";
-import { auth } from "@clerk/nextjs/server";
-import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import Header from "@/app/_components/Header";
 import Hero from "@/app/_components/Hero";
@@ -18,13 +16,10 @@ export const metadata: Metadata = {
     "Free developer community — learn web development with interactive courses and roadmaps, prep for interviews, solve DSA problems, build an ATS-safe CV, and get AI mentorship.",
 };
 
-export default async function Home() {
-  const { userId } = await auth();
-  if (userId) redirect("/dashboard");
-
+export default function Home() {
   return (
     <div className="flex flex-col min-h-screen">
-      <Header />
+      <Header redirectIfSignedIn />
       <main>
         <Hero />
         <CvBuilderSpotlight />

@@ -10,6 +10,7 @@ import {
 } from "@/lib/content-cache";
 import { count, inArray } from "drizzle-orm";
 import { withConnectRetry } from "@/lib/db-retry";
+import { readWithFallback } from "@/lib/data-read";
 
 const log = createLogger("dashboard-stats");
 
@@ -34,32 +35,31 @@ export type InterviewStatsData = {
 };
 
 export const getInterviewStats = cache(
-  async (): Promise<InterviewStatsData | null> => {
-    try {
-      return withDashboardStatsCache("interview-stats", async () => {
-        const [catCount, reachable] = await withConnectRetry(() =>
-          Promise.all([
-            db
-              .select({ value: count() })
-              .from(interviewCategories)
-              .where(
-                inArray(interviewCategories.slug, INTERVIEW_PUBLISHED_SLUGS),
-              ),
-            getReachableQuestionStats(),
-          ]),
-        );
+  async (): Promise<InterviewStatsData | null> =>
+    readWithFallback(
+      () =>
+        withDashboardStatsCache("interview-stats", async () => {
+          const [catCount, reachable] = await withConnectRetry(() =>
+            Promise.all([
+              db
+                .select({ value: count() })
+                .from(interviewCategories)
+                .where(
+                  inArray(interviewCategories.slug, INTERVIEW_PUBLISHED_SLUGS),
+                ),
+              getReachableQuestionStats(),
+            ]),
+          );
 
-        return {
-          categoryCount: Number(catCount[0].value),
-          questionCount: reachable?.questionCount ?? 0,
-          top50Count: reachable?.top50Count ?? 0,
-        };
-      });
-    } catch (error) {
-      log.error("getInterviewStats failed", error);
-      return null;
-    }
-  },
+          return {
+            categoryCount: Number(catCount[0].value),
+            questionCount: reachable.questionCount,
+            top50Count: reachable.top50Count,
+          };
+        }),
+      null,
+      (error) => log.error("getInterviewStats failed", error),
+    ),
 );
 
 export type ProblemStatsData = {
@@ -70,34 +70,33 @@ export type ProblemStatsData = {
 };
 
 export const getProblemStats = cache(
-  async (): Promise<ProblemStatsData | null> => {
-    try {
-      return withDashboardStatsCache("problem-stats", async () => {
-        const rows = await withConnectRetry(() =>
-          db
-            .select({ difficulty: problems.difficulty, value: count() })
-            .from(problems)
-            .groupBy(problems.difficulty),
-        );
+  async (): Promise<ProblemStatsData | null> =>
+    readWithFallback(
+      () =>
+        withDashboardStatsCache("problem-stats", async () => {
+          const rows = await withConnectRetry(() =>
+            db
+              .select({ difficulty: problems.difficulty, value: count() })
+              .from(problems)
+              .groupBy(problems.difficulty),
+          );
 
-        let total = 0;
-        const byDifficulty: Record<string, number> = {};
-        for (const row of rows) {
-          const n = Number(row.value);
-          byDifficulty[row.difficulty] = n;
-          total += n;
-        }
+          let total = 0;
+          const byDifficulty: Record<string, number> = {};
+          for (const row of rows) {
+            const n = Number(row.value);
+            byDifficulty[row.difficulty] = n;
+            total += n;
+          }
 
-        return {
-          total,
-          easy: byDifficulty["easy"] ?? 0,
-          medium: byDifficulty["medium"] ?? 0,
-          hard: byDifficulty["hard"] ?? 0,
-        };
-      });
-    } catch (error) {
-      log.error("getProblemStats failed", error);
-      return null;
-    }
-  },
+          return {
+            total,
+            easy: byDifficulty["easy"] ?? 0,
+            medium: byDifficulty["medium"] ?? 0,
+            hard: byDifficulty["hard"] ?? 0,
+          };
+        }),
+      null,
+      (error) => log.error("getProblemStats failed", error),
+    ),
 );

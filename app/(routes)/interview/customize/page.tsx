@@ -3,6 +3,10 @@ import { getTopTags } from "@/lib/interview-data";
 import CustomizeClient from "./CustomizeClient";
 import { PageHeader } from "@/components/PageHeader";
 
+// Reads tags from the database. Explicit dynamic rendering keeps the build from
+// prerendering this page with a fallback tag list during a DB outage.
+export const dynamic = "force-dynamic";
+
 export default async function CustomizePage() {
   const topTags = await getTopTags(40);
   const tags = topTags.map((t) => t.tag);

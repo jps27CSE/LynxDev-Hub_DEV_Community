@@ -7,6 +7,11 @@ import { getEnrollmentsByClerkId } from "@/lib/enroll-data";
 import { difficultyBadgeClass, difficultyIconClass } from "@/lib/interview-ui";
 import { getAllCourses } from "@/lib/course-data";
 
+// Reads per-user enrolments after `auth()`. Explicit dynamic rendering stops
+// Next probing this page at build time and hitting the DB before `auth()` can
+// opt the route out of prerendering.
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Courses",
   description:

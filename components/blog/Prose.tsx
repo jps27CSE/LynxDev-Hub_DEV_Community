@@ -45,7 +45,7 @@ export function H3({ children, id }: { children: ReactNode; id?: string }) {
 
 export function UL({ children }: { children: ReactNode }) {
   return (
-    <ul className="list-disc space-y-2.5 my-5 pl-6 marker:text-muted-foreground/60">
+    <ul className="list-disc space-y-2.5 my-5 pl-6 marker:text-muted-foreground/80">
       {children}
     </ul>
   );
@@ -53,7 +53,7 @@ export function UL({ children }: { children: ReactNode }) {
 
 export function OL({ children }: { children: ReactNode }) {
   return (
-    <ol className="list-decimal space-y-2.5 my-5 pl-6 marker:text-muted-foreground/60 marker:font-mono marker:text-sm">
+    <ol className="list-decimal space-y-2.5 my-5 pl-6 marker:text-muted-foreground/80 marker:font-mono marker:text-sm">
       {children}
     </ol>
   );

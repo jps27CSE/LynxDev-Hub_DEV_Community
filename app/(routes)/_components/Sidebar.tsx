@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
   BookOpen,
+  Bot,
   Sparkles,
   Terminal,
   FileCode2,
@@ -30,6 +31,7 @@ const links = [
   { label: "DSA", href: "/dsa", icon: Binary },
   { label: "System Design", href: "/system-design", icon: Network },
   { label: "Roadmaps", href: "/roadmaps", icon: Map },
+  { label: "Mentor", href: "/mentor", icon: Bot },
   { label: "Editor", href: "/editor", icon: FileCode2 },
   // A tool, not a course: it sits with Editor rather than with the learning
   // modules, and it is the only entry whose page is deliberately not indexed.

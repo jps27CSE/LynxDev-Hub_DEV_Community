@@ -7,6 +7,11 @@ import {
   mentorConversations,
 } from "@/config/schema";
 import { eq, inArray } from "drizzle-orm";
+import {
+  AiUpstreamError,
+  streamChat,
+  type ChatRequest,
+} from "@/lib/ai/openai-compatible";
 
 export type Message = {
   role: "user" | "assistant" | "system";
@@ -64,6 +69,7 @@ export const getUserContext = cache(async (clerkId: string) => {
   });
 
   return {
+    id: user.id,
     name: user.name,
     bio: user.bio,
     skills: (user.skills as string[]) || [],
@@ -167,49 +173,55 @@ function backoffMs(attempt: number, retryAfterHeader: string | null): number {
   return base * (0.8 + Math.random() * 0.4);
 }
 
-export async function callMistral(messages: Message[], signal?: AbortSignal) {
-  const url = "https://api.mistral.ai/v1/chat/completions";
-  const init: RequestInit = {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${process.env.MISTRAL_API_KEY}`,
-    },
-    body: JSON.stringify({
-      model: "mistral-large-latest",
-      messages,
-      stream: true,
-      max_tokens: 2048,
-      temperature: 0.7,
-    }),
-    signal,
-  };
-
+/**
+ * Stream a chat completion with the same transient retry policy the mentor
+ * route used before BYOK (3 attempts, Retry-After aware, abort-safe). Retries
+ * happen only before the upstream body is returned — `streamChat` resolves with
+ * the response body stream after a successful HTTP response, so no partial
+ * output is ever replayed.
+ */
+export async function streamChatWithRetry(
+  request: ChatRequest,
+  signal?: AbortSignal,
+) {
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    let res: Response;
-
     try {
-      res = await fetch(url, init);
+      // One attempt only — `streamChat` performs a single request and throws a
+      // sanitised `AiUpstreamError`. Retry policy lives here, not in the adapter,
+      // because `/api/ai/test` must issue exactly one request.
+      return await streamChat(request, signal);
     } catch (err) {
-      if (signal?.aborted || attempt === MAX_ATTEMPTS - 1) throw err;
-      await sleep(backoffMs(attempt, null), signal);
-      continue;
+      // An abort is the caller's decision: never retried, never relabelled.
+      if (signal?.aborted) throw err;
+      if (err instanceof Error && err.name === "AbortError") throw err;
+
+      // A transport failure and the statuses in RETRYABLE_STATUS_CODES are the
+      // only transient failures there are. Anything else (a rejected key, a bad
+      // request, or an unexpected exception from the adapter, which is
+      // deterministic) fails on the first attempt — same as before.
+      const retryable =
+        err instanceof AiUpstreamError &&
+        (err.code === "network" ||
+          (err.status !== undefined && RETRYABLE_STATUS_CODES.has(err.status)));
+
+      if (!retryable || attempt === MAX_ATTEMPTS - 1) throw err;
+
+      // `backoffMs` keeps its `Retry-After` header-string contract, so the
+      // adapter's parsed milliseconds are converted back to the seconds form a
+      // provider actually sends (`Retry-After` is specified in whole seconds).
+      // Without this, a 429 carrying `Retry-After: 3` would wait 500–1000 ms
+      // instead of 3000 ms — the retry would almost certainly be rejected again.
+      const retryAfter =
+        err instanceof AiUpstreamError && err.retryAfterMs !== undefined
+          ? String(err.retryAfterMs / 1000)
+          : null;
+
+      await sleep(backoffMs(attempt, retryAfter), signal);
     }
-
-    if (res.ok) return res.body!;
-
-    const errBody = await res.text();
-
-    if (!RETRYABLE_STATUS_CODES.has(res.status)) {
-      throw new Error(`Mistral API error ${res.status}: ${errBody}`);
-    }
-
-    if (attempt === MAX_ATTEMPTS - 1) {
-      throw new Error(`Mistral API error ${res.status}: ${errBody}`);
-    }
-
-    await sleep(backoffMs(attempt, res.headers.get("retry-after")), signal);
   }
 
-  throw new Error("Mistral API error: unreachable");
+  // Unreachable: every iteration returns or throws. Kept for exhaustiveness, and
+  // deliberately an `AiUpstreamError` rather than a raw `Error` so that this can
+  // never become the one path that hands upstream-shaped text to a client (D9).
+  throw new AiUpstreamError("upstream-error");
 }

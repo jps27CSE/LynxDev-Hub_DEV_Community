@@ -11,6 +11,7 @@ import { eq, asc, count, countDistinct, inArray, sql } from "drizzle-orm";
 import { INTERVIEW_PUBLISHED_SLUGS } from "@/lib/interview-constants";
 import { createLogger } from "@/lib/logger";
 import { createContentCache } from "@/lib/content-cache";
+import { readWithFallback } from "@/lib/data-read";
 
 const log = createLogger("interview-data");
 
@@ -62,61 +63,125 @@ export type InterviewQuestion = {
 };
 
 export const getAllCategories = cache(
-  async (): Promise<InterviewCategory[]> => {
-    try {
-      return withInterviewCache("all-categories", async () => {
-        const result = await db
-          .select({
-            id: interviewCategories.id,
-            name: interviewCategories.name,
-            slug: interviewCategories.slug,
-            description: interviewCategories.description,
-            icon: interviewCategories.icon,
-            color: interviewCategories.color,
-            order_index: interviewCategories.order_index,
-            questionCount: count(interviewQuestions.id),
-          })
-          .from(interviewCategories)
-          .leftJoin(
-            interviewCategoryChapters,
-            eq(interviewCategories.id, interviewCategoryChapters.category_id),
-          )
-          .leftJoin(
-            interviewChapters,
-            eq(interviewCategoryChapters.chapter_id, interviewChapters.id),
-          )
-          .leftJoin(
-            interviewQuestionChapters,
-            eq(interviewChapters.id, interviewQuestionChapters.chapter_id),
-          )
-          .leftJoin(
-            interviewQuestions,
-            eq(interviewQuestionChapters.question_id, interviewQuestions.id),
-          )
-          .groupBy(interviewCategories.id)
-          .orderBy(interviewCategories.order_index);
+  async (): Promise<InterviewCategory[]> =>
+    withInterviewCache("all-categories", async () => {
+      const result = await db
+        .select({
+          id: interviewCategories.id,
+          name: interviewCategories.name,
+          slug: interviewCategories.slug,
+          description: interviewCategories.description,
+          icon: interviewCategories.icon,
+          color: interviewCategories.color,
+          order_index: interviewCategories.order_index,
+          questionCount: count(interviewQuestions.id),
+        })
+        .from(interviewCategories)
+        .leftJoin(
+          interviewCategoryChapters,
+          eq(interviewCategories.id, interviewCategoryChapters.category_id),
+        )
+        .leftJoin(
+          interviewChapters,
+          eq(interviewCategoryChapters.chapter_id, interviewChapters.id),
+        )
+        .leftJoin(
+          interviewQuestionChapters,
+          eq(interviewChapters.id, interviewQuestionChapters.chapter_id),
+        )
+        .leftJoin(
+          interviewQuestions,
+          eq(interviewQuestionChapters.question_id, interviewQuestions.id),
+        )
+        .groupBy(interviewCategories.id)
+        .orderBy(interviewCategories.order_index);
 
-        return result.map((r) => ({
-          ...r,
-          questionCount: Number(r.questionCount),
-        }));
-      });
-    } catch (error) {
-      log.error("getAllCategories failed", error);
-      return [];
-    }
-  },
+      return result.map((r) => ({
+        ...r,
+        questionCount: Number(r.questionCount),
+      }));
+    }),
+);
+
+export type CategoryChapterRow = {
+  category_id: number;
+};
+
+/**
+ * Category↔chapter link rows for the interview home overview.
+ * `null` means the read failed (rendered as unavailable, never as zero
+ * chapters); `[]` means the query succeeded and found no links.
+ */
+export const getCategoryChapterRows = cache(
+  async (): Promise<CategoryChapterRow[] | null> =>
+    readWithFallback(
+      () =>
+        withInterviewCache("category-chapter-rows", async () =>
+          db
+            .select({ category_id: interviewCategoryChapters.category_id })
+            .from(interviewCategoryChapters),
+        ),
+      null,
+      (error) => log.error("getCategoryChapterRows failed", error),
+    ),
+);
+
+export type CategoryDifficultyRow = {
+  category_id: number;
+  difficulty: string | null;
+  value: number;
+};
+
+/**
+ * Per-category difficulty counts for the interview home overview.
+ * `null` means the read failed (the breakdown is hidden); `[]` means the query
+ * succeeded and found no counts.
+ */
+export const getCategoryDifficultyRows = cache(
+  async (): Promise<CategoryDifficultyRow[] | null> =>
+    readWithFallback(
+      () =>
+        withInterviewCache("category-difficulty-rows", async () => {
+          const rows = await db
+            .select({
+              category_id: interviewCategories.id,
+              difficulty: interviewQuestions.difficulty,
+              value: count(interviewQuestions.id),
+            })
+            .from(interviewCategories)
+            .leftJoin(
+              interviewCategoryChapters,
+              eq(interviewCategories.id, interviewCategoryChapters.category_id),
+            )
+            .leftJoin(
+              interviewChapters,
+              eq(interviewCategoryChapters.chapter_id, interviewChapters.id),
+            )
+            .leftJoin(
+              interviewQuestionChapters,
+              eq(interviewChapters.id, interviewQuestionChapters.chapter_id),
+            )
+            .leftJoin(
+              interviewQuestions,
+              eq(interviewQuestionChapters.question_id, interviewQuestions.id),
+            )
+            .groupBy(interviewCategories.id, interviewQuestions.difficulty);
+
+          return rows.map((row) => ({
+            category_id: row.category_id,
+            difficulty: row.difficulty ?? null,
+            value: Number(row.value),
+          }));
+        }),
+      null,
+      (error) => log.error("getCategoryDifficultyRows failed", error),
+    ),
 );
 
 export const getCategoryBySlug = cache(
   async (slug: string): Promise<InterviewCategory | null> => {
-    try {
-      const categories = await getAllCategories();
-      return categories.find((c) => c.slug === slug) ?? null;
-    } catch (error) {
-      log.error("getCategoryBySlug failed", error);
-      return null;
-    }
+    const categories = await getAllCategories();
+    return categories.find((c) => c.slug === slug) ?? null;
   },
 );
 
@@ -131,45 +196,39 @@ export type ReachableQuestionStats = {
  * hero — kept here (not in dashboard-stats) so both share one cached query.
  */
 export const getReachableQuestionStats = cache(
-  async (): Promise<ReachableQuestionStats | null> => {
-    try {
-      return withInterviewCache("reachable-question-stats", async () => {
-        const [qCount] = await db
-          .select({
-            questionCount: countDistinct(interviewQuestions.id),
-            top50Count: countDistinct(
-              sql<number>`CASE WHEN ${interviewQuestions.is_top50} THEN ${interviewQuestions.id} ELSE NULL END`,
-            ),
-          })
-          .from(interviewQuestions)
-          .innerJoin(
-            interviewQuestionChapters,
-            eq(interviewQuestionChapters.question_id, interviewQuestions.id),
-          )
-          .innerJoin(
-            interviewChapters,
-            eq(interviewChapters.id, interviewQuestionChapters.chapter_id),
-          )
-          .innerJoin(
-            interviewCategoryChapters,
-            eq(interviewCategoryChapters.chapter_id, interviewChapters.id),
-          )
-          .innerJoin(
-            interviewCategories,
-            eq(interviewCategories.id, interviewCategoryChapters.category_id),
-          )
-          .where(inArray(interviewCategories.slug, INTERVIEW_PUBLISHED_SLUGS));
+  async (): Promise<ReachableQuestionStats> =>
+    withInterviewCache("reachable-question-stats", async () => {
+      const [qCount] = await db
+        .select({
+          questionCount: countDistinct(interviewQuestions.id),
+          top50Count: countDistinct(
+            sql<number>`CASE WHEN ${interviewQuestions.is_top50} THEN ${interviewQuestions.id} ELSE NULL END`,
+          ),
+        })
+        .from(interviewQuestions)
+        .innerJoin(
+          interviewQuestionChapters,
+          eq(interviewQuestionChapters.question_id, interviewQuestions.id),
+        )
+        .innerJoin(
+          interviewChapters,
+          eq(interviewChapters.id, interviewQuestionChapters.chapter_id),
+        )
+        .innerJoin(
+          interviewCategoryChapters,
+          eq(interviewCategoryChapters.chapter_id, interviewChapters.id),
+        )
+        .innerJoin(
+          interviewCategories,
+          eq(interviewCategories.id, interviewCategoryChapters.category_id),
+        )
+        .where(inArray(interviewCategories.slug, INTERVIEW_PUBLISHED_SLUGS));
 
-        return {
-          questionCount: Number(qCount.questionCount),
-          top50Count: Number(qCount.top50Count),
-        };
-      });
-    } catch (error) {
-      log.error("getReachableQuestionStats failed", error);
-      return null;
-    }
-  },
+      return {
+        questionCount: Number(qCount.questionCount),
+        top50Count: Number(qCount.top50Count),
+      };
+    }),
 );
 
 export const getQuestionsByCategorySlug = cache(
@@ -177,69 +236,114 @@ export const getQuestionsByCategorySlug = cache(
     slug: string,
     opts?: { limit?: number; offset?: number },
   ): Promise<InterviewQuestion[]> => {
-    try {
-      const catResult = await db
-        .select()
-        .from(interviewCategories)
-        .where(eq(interviewCategories.slug, slug))
-        .limit(1);
+    const catResult = await db
+      .select()
+      .from(interviewCategories)
+      .where(eq(interviewCategories.slug, slug))
+      .limit(1);
 
-      if (catResult.length === 0) return [];
+    if (catResult.length === 0) return [];
 
-      const query = db
-        .selectDistinct({
-          id: interviewQuestions.id,
-          question: interviewQuestions.question,
-          answer: interviewQuestions.answer,
-          difficulty: interviewQuestions.difficulty,
-          tags: interviewQuestions.tags,
-          is_top50: interviewQuestions.is_top50,
-        })
-        .from(interviewQuestions)
-        .innerJoin(
-          interviewQuestionChapters,
-          eq(interviewQuestions.id, interviewQuestionChapters.question_id),
-        )
-        .innerJoin(
-          interviewChapters,
-          eq(interviewQuestionChapters.chapter_id, interviewChapters.id),
-        )
-        .innerJoin(
-          interviewCategoryChapters,
-          eq(interviewChapters.id, interviewCategoryChapters.chapter_id),
-        )
-        .where(eq(interviewCategoryChapters.category_id, catResult[0].id))
-        .orderBy(interviewQuestions.id)
-        .$dynamic();
+    const query = db
+      .selectDistinct({
+        id: interviewQuestions.id,
+        question: interviewQuestions.question,
+        answer: interviewQuestions.answer,
+        difficulty: interviewQuestions.difficulty,
+        tags: interviewQuestions.tags,
+        is_top50: interviewQuestions.is_top50,
+      })
+      .from(interviewQuestions)
+      .innerJoin(
+        interviewQuestionChapters,
+        eq(interviewQuestions.id, interviewQuestionChapters.question_id),
+      )
+      .innerJoin(
+        interviewChapters,
+        eq(interviewQuestionChapters.chapter_id, interviewChapters.id),
+      )
+      .innerJoin(
+        interviewCategoryChapters,
+        eq(interviewChapters.id, interviewCategoryChapters.chapter_id),
+      )
+      .where(eq(interviewCategoryChapters.category_id, catResult[0].id))
+      .orderBy(interviewQuestions.id)
+      .$dynamic();
 
-      const result = await (opts?.limit
-        ? query.limit(opts.limit).offset(opts?.offset ?? 0)
-        : query);
+    const result = await (opts?.limit
+      ? query.limit(opts.limit).offset(opts?.offset ?? 0)
+      : query);
 
-      return result.map((q) => ({
-        ...q,
-        tags: q.tags as string[],
-      }));
-    } catch (error) {
-      log.error("getQuestionsByCategorySlug failed", error);
-      return [];
-    }
+    return result.map((q) => ({
+      ...q,
+      tags: q.tags as string[],
+    }));
   },
 );
 
 export const getQuestionCountByCategorySlug = cache(
   async (slug: string): Promise<number> => {
-    try {
+    const catResult = await db
+      .select({ id: interviewCategories.id })
+      .from(interviewCategories)
+      .where(eq(interviewCategories.slug, slug))
+      .limit(1);
+
+    if (catResult.length === 0) return 0;
+
+    const [result] = await db
+      .select({ value: count() })
+      .from(interviewQuestions)
+      .innerJoin(
+        interviewQuestionChapters,
+        eq(interviewQuestions.id, interviewQuestionChapters.question_id),
+      )
+      .innerJoin(
+        interviewChapters,
+        eq(interviewQuestionChapters.chapter_id, interviewChapters.id),
+      )
+      .innerJoin(
+        interviewCategoryChapters,
+        eq(interviewChapters.id, interviewCategoryChapters.chapter_id),
+      )
+      .where(eq(interviewCategoryChapters.category_id, catResult[0].id));
+
+    return Number(result.value);
+  },
+);
+
+export const getQuestionsByCategorySlugAndTags = cache(
+  async (
+    slug: string,
+    tags: string[],
+    opts?: { limit?: number },
+  ): Promise<{ questions: InterviewQuestion[]; total: number }> => {
+    const all = await getQuestionsByCategorySlug(slug);
+    const filtered =
+      tags.length === 0
+        ? all
+        : all.filter((q) => q.tags.some((t) => tags.includes(t)));
+    return {
+      questions:
+        opts?.limit !== undefined ? filtered.slice(0, opts.limit) : filtered,
+      total: filtered.length,
+    };
+  },
+);
+
+export const getDistinctTagsByCategorySlug = cache(
+  async (slug: string): Promise<string[]> =>
+    withInterviewCache(`distinct-tags-${slug}`, async () => {
       const catResult = await db
         .select({ id: interviewCategories.id })
         .from(interviewCategories)
         .where(eq(interviewCategories.slug, slug))
         .limit(1);
 
-      if (catResult.length === 0) return 0;
+      if (catResult.length === 0) return [];
 
-      const [result] = await db
-        .select({ value: count() })
+      const rows = await db
+        .select({ tags: interviewQuestions.tags })
         .from(interviewQuestions)
         .innerJoin(
           interviewQuestionChapters,
@@ -255,83 +359,17 @@ export const getQuestionCountByCategorySlug = cache(
         )
         .where(eq(interviewCategoryChapters.category_id, catResult[0].id));
 
-      return Number(result.value);
-    } catch (error) {
-      log.error("getQuestionCountByCategorySlug failed", error);
-      return 0;
-    }
-  },
-);
-
-export const getQuestionsByCategorySlugAndTags = cache(
-  async (
-    slug: string,
-    tags: string[],
-    opts?: { limit?: number },
-  ): Promise<{ questions: InterviewQuestion[]; total: number }> => {
-    try {
-      const all = await getQuestionsByCategorySlug(slug);
-      const filtered =
-        tags.length === 0
-          ? all
-          : all.filter((q) => q.tags.some((t) => tags.includes(t)));
-      return {
-        questions:
-          opts?.limit !== undefined ? filtered.slice(0, opts.limit) : filtered,
-        total: filtered.length,
-      };
-    } catch (error) {
-      log.error("getQuestionsByCategorySlugAndTags failed", error);
-      return { questions: [], total: 0 };
-    }
-  },
-);
-
-export const getDistinctTagsByCategorySlug = cache(
-  async (slug: string): Promise<string[]> => {
-    try {
-      return withInterviewCache(`distinct-tags-${slug}`, async () => {
-        const catResult = await db
-          .select({ id: interviewCategories.id })
-          .from(interviewCategories)
-          .where(eq(interviewCategories.slug, slug))
-          .limit(1);
-
-        if (catResult.length === 0) return [];
-
-        const rows = await db
-          .select({ tags: interviewQuestions.tags })
-          .from(interviewQuestions)
-          .innerJoin(
-            interviewQuestionChapters,
-            eq(interviewQuestions.id, interviewQuestionChapters.question_id),
-          )
-          .innerJoin(
-            interviewChapters,
-            eq(interviewQuestionChapters.chapter_id, interviewChapters.id),
-          )
-          .innerJoin(
-            interviewCategoryChapters,
-            eq(interviewChapters.id, interviewCategoryChapters.chapter_id),
-          )
-          .where(eq(interviewCategoryChapters.category_id, catResult[0].id));
-
-        const tagSet = new Set<string>();
-        for (const row of rows) {
-          const tags = row.tags as string[];
-          if (Array.isArray(tags)) {
-            for (const tag of tags) {
-              tagSet.add(tag);
-            }
+      const tagSet = new Set<string>();
+      for (const row of rows) {
+        const tags = row.tags as string[];
+        if (Array.isArray(tags)) {
+          for (const tag of tags) {
+            tagSet.add(tag);
           }
         }
-        return Array.from(tagSet).sort();
-      });
-    } catch (error) {
-      log.error("getDistinctTagsByCategorySlug failed", error);
-      return [];
-    }
-  },
+      }
+      return Array.from(tagSet).sort();
+    }),
 );
 
 export type TopTag = {
@@ -339,9 +377,9 @@ export type TopTag = {
   count: number;
 };
 
-export const getTopTags = cache(async (limit = 40): Promise<TopTag[]> => {
-  try {
-    return withInterviewCache(`top-tags-${limit}`, async () => {
+export const getTopTags = cache(
+  async (limit = 40): Promise<TopTag[]> =>
+    withInterviewCache(`top-tags-${limit}`, async () => {
       const rows = await db
         .select({ tags: interviewQuestions.tags })
         .from(interviewQuestions);
@@ -359,34 +397,29 @@ export const getTopTags = cache(async (limit = 40): Promise<TopTag[]> => {
         .sort((a, b) => b[1] - a[1])
         .slice(0, limit)
         .map(([tag, count]) => ({ tag, count }));
-    });
-  } catch (error) {
-    log.error("getTopTags failed", error);
-    return [];
-  }
-});
+    }),
+);
 
 export type QuestionTagRow = {
   id: number;
   tags: string[];
 };
 
-export const getQuestionTagRows = cache(async (): Promise<QuestionTagRow[]> => {
-  try {
-    return withInterviewCache("question-tag-rows", async () => {
+export const getQuestionTagRows = cache(
+  async (): Promise<QuestionTagRow[]> =>
+    withInterviewCache("question-tag-rows", async () => {
       const rows = await db
-        .select({ id: interviewQuestions.id, tags: interviewQuestions.tags })
+        .select({
+          id: interviewQuestions.id,
+          tags: interviewQuestions.tags,
+        })
         .from(interviewQuestions);
       return rows.map((r) => ({
         id: r.id,
         tags: (r.tags ?? []) as string[],
       }));
-    });
-  } catch (error) {
-    log.error("getQuestionTagRows failed", error);
-    return [];
-  }
-});
+    }),
+);
 
 export type QuestionsByStackResult = {
   questions: InterviewQuestion[];
@@ -449,49 +482,43 @@ export const getQuestionsByStack = cache(
       };
     } catch (error) {
       log.error("getQuestionsByStack failed", error);
-      return EMPTY_STACK_RESULT;
+      throw error;
     }
   },
 );
 
 export const getChaptersByCategorySlug = cache(
-  async (slug: string): Promise<InterviewChapter[]> => {
-    try {
-      return withInterviewCache(`chapters-${slug}`, async () => {
-        const catResult = await db
-          .select()
-          .from(interviewCategories)
-          .where(eq(interviewCategories.slug, slug))
-          .limit(1);
+  async (slug: string): Promise<InterviewChapter[]> =>
+    withInterviewCache(`chapters-${slug}`, async () => {
+      const catResult = await db
+        .select()
+        .from(interviewCategories)
+        .where(eq(interviewCategories.slug, slug))
+        .limit(1);
 
-        if (catResult.length === 0) return [];
+      if (catResult.length === 0) return [];
 
-        const result = await db
-          .select({
-            id: interviewChapters.id,
-            title: interviewChapters.title,
-            content: interviewChapters.content,
-            order_index: interviewCategoryChapters.order_index,
-          })
-          .from(interviewCategoryChapters)
-          .innerJoin(
-            interviewChapters,
-            eq(interviewCategoryChapters.chapter_id, interviewChapters.id),
-          )
-          .where(eq(interviewCategoryChapters.category_id, catResult[0].id))
-          .orderBy(asc(interviewCategoryChapters.order_index));
+      const result = await db
+        .select({
+          id: interviewChapters.id,
+          title: interviewChapters.title,
+          content: interviewChapters.content,
+          order_index: interviewCategoryChapters.order_index,
+        })
+        .from(interviewCategoryChapters)
+        .innerJoin(
+          interviewChapters,
+          eq(interviewCategoryChapters.chapter_id, interviewChapters.id),
+        )
+        .where(eq(interviewCategoryChapters.category_id, catResult[0].id))
+        .orderBy(asc(interviewCategoryChapters.order_index));
 
-        return result.map((ch) => ({
-          id: ch.id,
-          title: ch.title,
-          content: ch.content as InterviewChapter["content"],
-        }));
-      });
-    } catch (error) {
-      log.error("getChaptersByCategorySlug failed", error);
-      return [];
-    }
-  },
+      return result.map((ch) => ({
+        id: ch.id,
+        title: ch.title,
+        content: ch.content as InterviewChapter["content"],
+      }));
+    }),
 );
 
 export const getQuestionsByChapterIds = cache(
@@ -500,45 +527,40 @@ export const getQuestionsByChapterIds = cache(
   ): Promise<Record<number, InterviewQuestion[]>> => {
     if (chapterIds.length === 0) return {};
 
-    try {
-      const sortedIds = chapterIds.slice().sort((a, b) => a - b);
-      return withInterviewCache(
-        `questions-chapters-${sortedIds.join("-")}`,
-        async () => {
-          const rows = await db
-            .select({
-              id: interviewQuestions.id,
-              question: interviewQuestions.question,
-              answer: interviewQuestions.answer,
-              difficulty: interviewQuestions.difficulty,
-              tags: interviewQuestions.tags,
-              is_top50: interviewQuestions.is_top50,
-              chapterId: interviewQuestionChapters.chapter_id,
-            })
-            .from(interviewQuestions)
-            .innerJoin(
-              interviewQuestionChapters,
-              eq(interviewQuestions.id, interviewQuestionChapters.question_id),
-            )
-            .where(inArray(interviewQuestionChapters.chapter_id, sortedIds))
-            .orderBy(interviewQuestions.id);
+    const sortedIds = chapterIds.slice().sort((a, b) => a - b);
+    return withInterviewCache(
+      `questions-chapters-${sortedIds.join("-")}`,
+      async () => {
+        const rows = await db
+          .select({
+            id: interviewQuestions.id,
+            question: interviewQuestions.question,
+            answer: interviewQuestions.answer,
+            difficulty: interviewQuestions.difficulty,
+            tags: interviewQuestions.tags,
+            is_top50: interviewQuestions.is_top50,
+            chapterId: interviewQuestionChapters.chapter_id,
+          })
+          .from(interviewQuestions)
+          .innerJoin(
+            interviewQuestionChapters,
+            eq(interviewQuestions.id, interviewQuestionChapters.question_id),
+          )
+          .where(inArray(interviewQuestionChapters.chapter_id, sortedIds))
+          .orderBy(interviewQuestions.id);
 
-          const grouped: Record<number, InterviewQuestion[]> = {};
-          for (const row of rows) {
-            const { chapterId, ...question } = row;
-            if (!grouped[chapterId]) grouped[chapterId] = [];
-            grouped[chapterId].push({
-              ...question,
-              tags: question.tags as string[],
-            });
-          }
-          return grouped;
-        },
-      );
-    } catch (error) {
-      log.error("getQuestionsByChapterIds failed", error);
-      return {};
-    }
+        const grouped: Record<number, InterviewQuestion[]> = {};
+        for (const row of rows) {
+          const { chapterId, ...question } = row;
+          if (!grouped[chapterId]) grouped[chapterId] = [];
+          grouped[chapterId].push({
+            ...question,
+            tags: question.tags as string[],
+          });
+        }
+        return grouped;
+      },
+    );
   },
 );
 
@@ -546,31 +568,26 @@ export const getQuestionIdsByChapterIds = cache(
   async (chapterIds: number[]): Promise<Record<number, number[]>> => {
     if (chapterIds.length === 0) return {};
 
-    try {
-      const sortedIds = chapterIds.slice().sort((a, b) => a - b);
-      return withInterviewCache(
-        `question-ids-chapters-${sortedIds.join("-")}`,
-        async () => {
-          const rows = await db
-            .select({
-              chapterId: interviewQuestionChapters.chapter_id,
-              questionId: interviewQuestionChapters.question_id,
-            })
-            .from(interviewQuestionChapters)
-            .where(inArray(interviewQuestionChapters.chapter_id, sortedIds))
-            .orderBy(interviewQuestionChapters.question_id);
+    const sortedIds = chapterIds.slice().sort((a, b) => a - b);
+    return withInterviewCache(
+      `question-ids-chapters-${sortedIds.join("-")}`,
+      async () => {
+        const rows = await db
+          .select({
+            chapterId: interviewQuestionChapters.chapter_id,
+            questionId: interviewQuestionChapters.question_id,
+          })
+          .from(interviewQuestionChapters)
+          .where(inArray(interviewQuestionChapters.chapter_id, sortedIds))
+          .orderBy(interviewQuestionChapters.question_id);
 
-          const grouped: Record<number, number[]> = {};
-          for (const row of rows) {
-            if (!grouped[row.chapterId]) grouped[row.chapterId] = [];
-            grouped[row.chapterId].push(row.questionId);
-          }
-          return grouped;
-        },
-      );
-    } catch (error) {
-      log.error("getQuestionIdsByChapterIds failed", error);
-      return {};
-    }
+        const grouped: Record<number, number[]> = {};
+        for (const row of rows) {
+          if (!grouped[row.chapterId]) grouped[row.chapterId] = [];
+          grouped[row.chapterId].push(row.questionId);
+        }
+        return grouped;
+      },
+    );
   },
 );

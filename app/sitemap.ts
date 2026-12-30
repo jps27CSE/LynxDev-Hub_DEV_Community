@@ -91,10 +91,17 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.7,
   }));
 
-  const [courses, categories] = await Promise.all([
+  // Course reads intentionally throw so pages can render their error boundary.
+  // The sitemap must still generate during a build-time DB outage, so omit
+  // DB-backed entries rather than failing the whole route.
+  const [coursesResult, categoriesResult] = await Promise.allSettled([
     getAllCourses(),
     getAllCategories(),
   ]);
+  const courses =
+    coursesResult.status === "fulfilled" ? coursesResult.value : [];
+  const categories =
+    categoriesResult.status === "fulfilled" ? categoriesResult.value : [];
 
   const coursePages: MetadataRoute.Sitemap = courses.map((c) => ({
     url: `${BASE_URL}/courses/${c.id}`,

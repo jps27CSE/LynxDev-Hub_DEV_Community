@@ -19,6 +19,7 @@ import {
   useCompletedLessons,
 } from "@/hooks/useDsaProgress";
 import type { DsaLesson, DsaLessonSection } from "@/config/dsa/types";
+import { AskMentorButton } from "@/components/mentor/AskMentorButton";
 
 type NavEntry = { slug: string; title: string };
 
@@ -307,18 +308,24 @@ export default function DsaLessonView({
             </nav>
 
             <header className="mt-6">
-              <div className="cp-tabular flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] text-muted-foreground">
-                <span>
-                  Lesson {String(position).padStart(2, "0")} /{" "}
-                  {String(nav.length).padStart(2, "0")}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>{readMinutes} min read</span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {lesson.sections.length} section
-                  {lesson.sections.length === 1 ? "" : "s"}
-                </span>
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="cp-tabular flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] text-muted-foreground">
+                  <span>
+                    Lesson {String(position).padStart(2, "0")} /{" "}
+                    {String(nav.length).padStart(2, "0")}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>{readMinutes} min read</span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {lesson.sections.length} section
+                    {lesson.sections.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+                <AskMentorButton
+                  contextRef={`dsa:${moduleSlug}:${lesson.slug}`}
+                  prompt="Explain this lesson with an example."
+                />
               </div>
               <h1 className="mt-3 font-display text-[2rem] font-semibold leading-[1.12] tracking-tight sm:text-[2.6rem]">
                 {lesson.title}
