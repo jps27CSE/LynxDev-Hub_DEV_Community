@@ -4,7 +4,7 @@ import {
   type NextFetchEvent,
   type NextRequest,
 } from "next/server";
-import { isClerkFreeRoute } from "@/lib/public-routes";
+import { hasClerkSessionCookie, isClerkFreeRoute } from "@/lib/public-routes";
 
 /**
  * Routes reachable without a session (but still handled by Clerk middleware
@@ -75,7 +75,17 @@ export default async function middleware(
   // Public pages are rendered without Clerk's browser script and without
   // running clerkMiddleware, so anonymous document requests do not pay for a
   // dev handshake, session verification, or Clerk third-party cookies.
-  if (isClerkFreeRoute(pathname)) {
+  //
+  // Signed-in visitors hitting the homepage are redirected before the page
+  // renders, as the old server-side `auth()` redirect did. Only requests that
+  // already carry a session cookie enter clerkMiddleware, so anonymous
+  // Lighthouse traffic stays on the Clerk-free path. A stale or forged cookie
+  // verifies as signed-out and falls through to the normal public homepage.
+  const shouldVerifySignedInHome =
+    pathname === "/" &&
+    hasClerkSessionCookie(req.cookies.getAll().map((cookie) => cookie.name));
+
+  if (isClerkFreeRoute(pathname) && !shouldVerifySignedInHome) {
     const res = NextResponse.next();
     logRequest(req, res.status, start, null);
     return res;
@@ -86,6 +96,10 @@ export default async function middleware(
   const res = await clerkMiddleware(async (auth, r) => {
     const authObject = await auth();
     userId = authObject.userId ?? null;
+
+    if (pathname === "/" && userId) {
+      return NextResponse.redirect(new URL("/dashboard", req.url));
+    }
 
     if (isPublicRoute(r)) {
       return;

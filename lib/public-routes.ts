@@ -30,3 +30,22 @@ export function isClerkFreeRoute(pathname: string): boolean {
       : pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
+
+/**
+ * Whether a request carries a Clerk session cookie.
+ *
+ * Clerk names the primary cookie `__session` and may suffix it for
+ * multi-domain setups (`__session_<suffix>`). Presence alone is only used to
+ * decide whether it is worth verifying the session — the middleware still
+ * checks it before redirecting, so a stale or forged cookie degrades to the
+ * normal public page rather than an auth bypass.
+ */
+export function hasClerkSessionCookie(cookieNames: Iterable<string>): boolean {
+  for (const name of cookieNames) {
+    if (name === "__session") return true;
+    if (name.startsWith("__session_") && name.length > "__session_".length) {
+      return true;
+    }
+  }
+  return false;
+}

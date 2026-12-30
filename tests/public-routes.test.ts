@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isClerkFreeRoute } from "../lib/public-routes";
+import { hasClerkSessionCookie, isClerkFreeRoute } from "../lib/public-routes";
 
 /**
  * Security boundary for the Clerk-free public route list.
@@ -46,5 +46,27 @@ describe("isClerkFreeRoute", () => {
     ]) {
       assert.equal(isClerkFreeRoute(pathname), false, pathname);
     }
+  });
+});
+
+describe("hasClerkSessionCookie", () => {
+  it("recognises primary and suffixed session cookie names", () => {
+    assert.equal(hasClerkSessionCookie(["__session"]), true);
+    assert.equal(
+      hasClerkSessionCookie(["__clerk_db_jwt", "__session_lahvicad"]),
+      true,
+    );
+  });
+
+  it("ignores analytics, dev-browser, and near-miss cookie names", () => {
+    assert.equal(hasClerkSessionCookie([]), false);
+    assert.equal(
+      hasClerkSessionCookie(["__client_uat", "__clerk_db_jwt"]),
+      false,
+    );
+    assert.equal(
+      hasClerkSessionCookie(["session", "__sessionless", "__session_"]),
+      false,
+    );
   });
 });
