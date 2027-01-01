@@ -1,5 +1,6 @@
 import { db } from "@/config/db";
 import { usersTable } from "@/config/schema";
+import { MAX_PROFILE_SKILLS } from "@/config/skills";
 import { auth } from "@clerk/nextjs/server";
 import { eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
@@ -16,7 +17,7 @@ import { withRequestLog } from "@/lib/request-log";
 const UpdateProfileSchema = z.object({
   name: z.string().trim().min(1).max(255).optional(),
   bio: z.string().max(2000).optional(),
-  skills: z.array(z.string().max(255)).max(50).optional(),
+  skills: z.array(z.string().max(255)).max(MAX_PROFILE_SKILLS).optional(),
 });
 
 export async function GET() {
