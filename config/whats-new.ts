@@ -22,43 +22,41 @@ export type WhatsNewData = {
 
 export const WHATS_NEW: WhatsNewData = {
   version: APP_VERSION,
-  highlight: "3.5",
-  headline: "LynxDEV 3.5 is here",
+  highlight: "3.6",
+  headline: "LynxDEV 3.6 is here",
   summary:
-    "New: an AI Mentor that runs on your own provider key and can be summoned right from the page you are reading. Save a key once in your profile, click Ask Lynx on any course chapter, DSA problem or DSA lesson, and the mentor opens with a pre-typed question and the context attached. Plus a chat composer that stays fixed while messages scroll.",
+    "New: profile skill suggestions and a skill-aware AI Mentor. Build your skill profile from a curated catalog or add your own, then ask the mentor what to learn next — it reads your saved skills and goal, recommends from courses and roadmaps that actually exist on LynxDEV, and says so honestly when a stack isn't covered yet.",
   features: [
     {
-      title: "Bring Your Own AI Key",
+      title: "Searchable Skill Catalog",
       description:
-        "Connect Mistral, OpenAI, Groq, DeepSeek, OpenRouter or Together AI from your profile. The key is encrypted at rest, tested with a single request, and never shown back to the browser.",
-      icon: "KeyRound",
+        "Pick from 74 curated skills across 9 categories — type to filter, add custom skills when yours isn't listed, and let alias matching prevent duplicates. Suggested skills are deterministic, so editing your profile needs no AI key.",
+      icon: "Sparkles",
     },
     {
-      title: "Ask Lynx in Context",
+      title: "Skill-Aware AI Mentor",
       description:
-        "One click from a course chapter, a DSA problem or a DSA lesson opens the mentor with a sensible question pre-filled and a context chip attached — no auto-send, no wasted tokens.",
-      icon: "MessageSquareText",
+        "The mentor reads your saved skills and the latest goal in your message to suggest what to learn next — 2 to 3 catalog skills you don't already have, tailored to where you want to go rather than a generic list.",
+      icon: "BrainCircuit",
     },
     {
-      title: "Context, Resolved Server-Side",
+      title: "Grounded in Real LynxDEV Content",
       description:
-        "The browser sends only a short typed reference. The server resolves the page label and context text, so a tampered query string cannot alter the attached context. A prompt query only pre-fills a question for the member to send.",
+        "Suggestions draw from a lightweight manifest of the 9 courses, 5 roadmaps and key routes that actually exist on the platform, so recommendations point to real lessons and paths instead of invented links.",
+      icon: "Map",
+    },
+    {
+      title: "Honest Outside Suggestions",
+      description:
+        "If your target stack isn't covered on LynxDEV yet, the mentor says so plainly and suggests a sensible next step outside the platform — it never makes up a course, module or URL.",
       icon: "ShieldCheck",
-    },
-    {
-      title: "Composer That Stays Put",
-      description:
-        "The chat workspace locks to the viewport and the message list scrolls on its own, so the input and the context chip stay anchored at the bottom.",
-      icon: "PanelBottom",
     },
   ],
   fixesSummary: [
-    "Six OpenAI-compatible providers behind a closed base-URL registry — no free-text URL, so the key test and chat routes cannot be turned into an SSRF proxy",
-    "AI keys sealed with AES-256-GCM, bound to the signed-in user as additional authenticated data, and never logged or echoed back",
-    "No platform AI fallback: without a saved key the mentor shows a setup card linking to profile settings instead of silently spending a shared key",
-    "Distinct provider errors for invalid keys, billing-required (402) and access-denied (403), plus a test-key action capped at one token",
-    "In-context refs validated by a strict grammar with 500-character prompt and 4,000-character context caps; stale or unknown refs degrade to normal chat",
-    "Ask Lynx entry points on chapters, problems and DSA lessons, with the context chip following follow-up turns until you remove it",
-    "Chat layout fixed to 100dvh with the composer anchored; the floating help button steps aside on /mentor",
+    "Curated, alias-aware skill suggestions with a 50-skill profile cap and case-insensitive duplicate guard — deterministic, so no AI key is needed to edit your profile",
+    "Skills stay in the existing users.skills JSON column, so there is no schema or migration change",
+    "Mentor prompt now includes your skill areas, the skill catalog and a lightweight map of the courses, roadmaps and routes available on LynxDEV",
+    "Recommendations are grounded in that map: the mentor suggests 2–3 skills you don't have yet and never invents a course, module or URL",
+    "Custom skills remain supported alongside catalog suggestions",
   ],
 };
