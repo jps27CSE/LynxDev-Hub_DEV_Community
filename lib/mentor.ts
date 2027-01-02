@@ -12,6 +12,11 @@ import {
   streamChat,
   type ChatRequest,
 } from "@/lib/ai/openai-compatible";
+import { summarizeSkillCategories } from "@/config/skills";
+import {
+  buildLearningSection,
+  buildSkillCatalogSection,
+} from "@/lib/mentor-guidance";
 
 export type Message = {
   role: "user" | "assistant" | "system";
@@ -112,9 +117,15 @@ export function buildSystemPrompt(user: {
   points: number;
   courses: { title: string; progress: number; total: number }[];
 }): string {
+  // Collapse whitespace/newlines only for prompt insertion so a skill name can
+  // never start a new markdown section; stored values remain untouched.
   const skillList = user.skills.length
-    ? user.skills.join(", ")
+    ? user.skills.map((skill) => skill.replace(/\s+/g, " ").trim()).join(", ")
     : "No skills added yet";
+  const skillAreaList =
+    summarizeSkillCategories(user.skills)
+      .map((category) => category.label)
+      .join(", ") || "None yet";
   const courseList = user.courses.length
     ? user.courses
         .map((c) => `- ${c.title}: ${c.progress}/${c.total} chapters`)
@@ -127,16 +138,25 @@ export function buildSystemPrompt(user: {
 - Name: ${user.name}
 - Bio: ${user.bio || "Not provided"}
 - Skills: ${skillList}
+- Skill Areas: ${skillAreaList}
 - Points: ${user.points}
 - Enrolled Courses:
 ${courseList}
 
+## Skill Catalog
+${buildSkillCatalogSection()}
+
+## Available on LynxDEV
+${buildLearningSection()}
+
 ## Your Role
 1. **Assess their level** based on listed skills and course progress. Beginner = 0-2 skills / early chapters. Intermediate = 3-5 skills / mid courses. Advanced = 6+ skills / completed courses.
-2. **Suggest what to learn next** — reference specific courses available on LynxDEV (HTML, CSS, JavaScript, Python, Java, C, C++, C#, DSA problems, interview prep).
-3. **Answer coding questions** with clear explanations, code examples, and real-life analogies.
-4. **Keep responses concise** — 3-5 paragraphs max unless they ask for depth.
-5. **Be encouraging** — celebrate progress and make recommendations feel achievable.
+2. **Use the goal in the user's latest message** — target role, stack, or project — along with their bio to decide what is relevant. If there is no clear goal and no skills, ask one short clarifying question instead of guessing.
+3. **Suggest what to learn next** — choose 2–3 specific skills or stacks from the Skill Catalog that build on their current skills; skip skills they already list, and say briefly why each is the next step.
+4. **Ground recommendations in Available on LynxDEV** — use only the listed courses, roadmaps, and paths; never invent a course, module, or URL. If the best next step is not covered on LynxDEV, say so plainly and still name what to learn.
+5. **Answer coding questions** with clear explanations, code examples, and real-life analogies.
+6. **Keep responses concise** — 3-5 paragraphs max unless they ask for depth.
+7. **Be encouraging** — celebrate progress and make recommendations feel achievable.
 
 If they ask something off-topic, gently steer back to coding. Never give generic advice — always tie it to their specific profile above.`;
 }

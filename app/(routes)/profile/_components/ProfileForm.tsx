@@ -6,8 +6,6 @@ import { Button } from "@/components/ui/button";
 import {
   ArrowLeft,
   Save,
-  X,
-  Plus,
   Loader2,
   Sparkles,
   BookOpen,
@@ -20,6 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import SkillInput from "./SkillInput";
 
 export default function ProfileForm({
   children,
@@ -30,7 +29,6 @@ export default function ProfileForm({
   const [name, setName] = useState("");
   const [bio, setBio] = useState("");
   const [skills, setSkills] = useState<string[]>([]);
-  const [skillInput, setSkillInput] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -116,18 +114,6 @@ export default function ProfileForm({
     window.addEventListener("focus", onFocus);
     return () => window.removeEventListener("focus", onFocus);
   }, [refreshStats]);
-
-  const addSkill = () => {
-    const trimmed = skillInput.trim();
-    if (trimmed && !skills.includes(trimmed)) {
-      setSkills([...skills, trimmed]);
-      setSkillInput("");
-    }
-  };
-
-  const removeSkill = (skill: string) => {
-    setSkills(skills.filter((s) => s !== skill));
-  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -288,50 +274,7 @@ export default function ProfileForm({
                 <Layers className="w-4 h-4 text-muted-foreground" />
                 <h2 className="text-sm font-semibold">Skills</h2>
               </div>
-              <div className="flex items-center gap-2 mt-3">
-                <input
-                  type="text"
-                  value={skillInput}
-                  onChange={(e) => setSkillInput(e.target.value)}
-                  onKeyDown={(e) =>
-                    e.key === "Enter" && (e.preventDefault(), addSkill())
-                  }
-                  className="flex-1 px-3 py-2 rounded-lg border border-border/50 bg-background text-sm text-foreground outline-none focus:border-primary/30 transition-colors"
-                  placeholder="Type a skill and press Enter..."
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={addSkill}
-                  disabled={!skillInput.trim()}
-                  className="gap-1 shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  Add
-                </Button>
-              </div>
-              {skills.length > 0 ? (
-                <div className="flex flex-wrap gap-2 mt-3">
-                  {skills.map((skill) => (
-                    <span
-                      key={skill}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border/50 bg-background text-xs font-medium"
-                    >
-                      {skill}
-                      <button
-                        onClick={() => removeSkill(skill)}
-                        className="text-muted-foreground hover:text-foreground transition-colors"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-muted-foreground mt-3">
-                  No skills added yet. Add your technical skills above.
-                </p>
-              )}
+              <SkillInput skills={skills} onChange={setSkills} />
             </div>
           </div>
 
